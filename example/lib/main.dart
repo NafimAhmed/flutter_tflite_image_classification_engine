@@ -1,5 +1,6 @@
 
 
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -551,19 +552,26 @@ class _RealtimeClassificationPageState extends State<RealtimeClassificationPage>
                   controller == null ||
                   !controller.value.isInitialized
                   ? const Center(child: CircularProgressIndicator())
-                  : Stack(
-                fit: StackFit.expand,
-                children: [
-                  Center(
-                    child: CameraPreview(controller),
+                  : Center(
+                // IMPORTANT:
+                // CameraPreview and CustomPaint must have the same size.
+                // Otherwise the rectangle will be drawn on the full screen
+                // instead of the actual camera preview/image area.
+                child: AspectRatio(
+                  aspectRatio: controller.value.aspectRatio,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CameraPreview(controller),
+                      CustomPaint(
+                        painter: ClassificationOverlayPainter(
+                          result: _latestResult,
+                          isStreaming: _isStreaming,
+                        ),
+                      ),
+                    ],
                   ),
-                  CustomPaint(
-                    painter: ClassificationOverlayPainter(
-                      result: _latestResult,
-                      isStreaming: _isStreaming,
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
