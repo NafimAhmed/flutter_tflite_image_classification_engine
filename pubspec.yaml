@@ -1,7 +1,8 @@
 name: flutter_tflite_image_classification_engine
-description: "A new Flutter project."
+description: "A lightweight Flutter package for running **TensorFlow Lite image classification** with custom `.tflite` models and label files."
 version: 0.0.1
-homepage:
+homepage: https://github.com/NafimAhmed/flutter_tflite_image_classification_engine
+repository: https://github.com/NafimAhmed/flutter_tflite_image_classification_engine
 
 environment:
   sdk: ^3.8.1
