@@ -2,11 +2,33 @@
 
 # flutter_tflite_image_classification_engine
 
-A lightweight Flutter package for running **TensorFlow Lite image classification** with custom `.tflite` models and label files.
+<p align="center">
+  <img src="https://img.shields.io/badge/Flutter-AI%20Vision-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter AI Vision" />
+  <img src="https://img.shields.io/badge/TensorFlow%20Lite-Image%20Classification-FF6F00?style=for-the-badge&logo=tensorflow&logoColor=white" alt="TensorFlow Lite" />
+  <img src="https://img.shields.io/badge/Platform-Android%20%7C%20iOS-success?style=for-the-badge" alt="Platform" />
+</p>
 
-`flutter_tflite_image_classification_engine` allows Flutter developers to classify images using their own TensorFlow Lite models with a clean, flexible, and UI-free API.
+A lightweight, flexible, and UI-free Flutter engine for running **TensorFlow Lite image classification** with custom `.tflite` models and custom label files.
 
-This package supports **normal image classification** and **realtime stream image classification**.
+`flutter_tflite_image_classification_engine` helps Flutter developers add on-device image classification to their apps without forcing any camera, gallery, picker, or UI dependency into the core package.
+
+<p align="center">
+  <strong>Classify from File, Path, Bytes, Image Stream, or Camera Frame Stream.</strong>
+</p>
+
+---
+
+## 📱 Demo Preview
+
+<p align="center">
+  <img src="https://media4.giphy.com/media/v1.Y2lkPTc5MGI3NjExMWNzNWFyamZyaXNkZTF2NXJpNjB1ZTluNWFkYTZramd2YWdwaTRnZCZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/DwQKhsxNPIG0hlTTyE/giphy.gif" width="280" alt="Normal Image Classification Demo" />
+  &nbsp;&nbsp;
+  <img src="https://media3.giphy.com/media/v1.Y2lkPTc5MGI3NjExdmtxMnE4ZjJhNDVzODA5aTVteDcydzh4NjF6MHdvNmFwZ2d1a2s1aSZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/TVSkZeOxsUS5yFjVen/giphy.gif" width="280" alt="Realtime Image Classification Demo" />
+</p>
+
+<p align="center">
+  <b>Normal Image Classification</b> &nbsp;&nbsp; | &nbsp;&nbsp; <b>Realtime Stream Classification</b>
+</p>
 
 ---
 
@@ -15,24 +37,26 @@ This package supports **normal image classification** and **realtime stream imag
 - ✅ TensorFlow Lite image classification
 - ✅ Custom `.tflite` model support
 - ✅ Custom `labels.txt` support
+- ✅ Model loading from asset, file, path, or bytes
+- ✅ Label loading from asset, file, path, raw text, or list
 - ✅ Image classification from `File`
 - ✅ Image classification from image path
 - ✅ Image classification from image bytes
-- ✅ Normal single image classification mode
-- ✅ Realtime stream classification mode
+- ✅ Single image classification mode
+- ✅ Realtime image stream classification mode
+- ✅ Realtime frame stream classification mode
 - ✅ Auto input tensor shape detection
-- ✅ RGB and grayscale image support
-- ✅ Configurable confidence threshold
+- ✅ RGB, BGRA8888, YUV420, and grayscale support
 - ✅ Configurable top-K predictions
+- ✅ Configurable confidence threshold
 - ✅ Configurable normalization
-- ✅ Optional softmax support
-- ✅ Isolate-based image preprocessing
-- ✅ ANR-safe processing pattern
-- ✅ Structured classification result
-- ✅ JSON result support
-- ✅ Simple Flutter API
-- ✅ No image picker dependency in core package
+- ✅ Output activation support: none, softmax, sigmoid
+- ✅ Resize strategy support: stretch, center crop, fit contain, letterbox
+- ✅ Optional model validation
+- ✅ Optional isolate-based image preprocessing
+- ✅ Structured result with predictions, timing, FPS, and JSON support
 - ✅ No camera dependency in core package
+- ✅ No gallery picker dependency in core package
 - ✅ No file picker dependency in core package
 
 ---
@@ -41,8 +65,9 @@ This package supports **normal image classification** and **realtime stream imag
 
 | Mode | Description |
 |---|---|
-| Normal Mode | Classify a single image from file, path, or bytes |
-| Realtime Stream Mode | Classify continuous image input using stream |
+| Normal Classification | Classify a single image from file, path, or bytes |
+| Image Stream Classification | Classify a stream of image inputs |
+| Frame Stream Classification | Classify realtime camera frames from your own camera layer |
 | Dynamic Model Mode | Load model from asset, file, path, or bytes |
 | Dynamic Label Mode | Load labels from asset, file, path, text, or list |
 
@@ -54,7 +79,7 @@ Add this package to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  flutter_tflite_image_classification_engine: ^0.0.1
+  flutter_tflite_image_classification_engine: ^0.0.3
 ```
 
 Then run:
@@ -99,18 +124,32 @@ import 'package:flutter_tflite_image_classification_engine/flutter_tflite_image_
 
 ---
 
-### 2. Create classification engine
+### 2. Create engine from assets
 
 ```dart
-Future<FlutterTfliteImageClassificationEngine> createEngine() async {
-  final FlutterTfliteImageClassificationEngine engine =
-      await FlutterTfliteImageClassificationEngine.create(
-    model: TfliteModel.asset('assets/models/model.tflite'),
-    labels: TfliteLabels.asset('assets/models/labels.txt'),
-  );
+final FlutterTfliteImageClassificationEngine engine =
+    await FlutterTfliteImageClassificationEngine.fromAssets(
+  modelAssetPath: 'assets/models/model.tflite',
+  labelsAssetPath: 'assets/models/labels.txt',
+  options: TfliteClassifierOptions.mobileNet(
+    topK: 5,
+    minConfidence: 0.40,
+  ),
+);
+```
 
-  return engine;
-}
+Alternative classic API:
+
+```dart
+final FlutterTfliteImageClassificationEngine engine =
+    await FlutterTfliteImageClassificationEngine.create(
+  model: TfliteModel.asset('assets/models/model.tflite'),
+  labels: TfliteLabels.asset('assets/models/labels.txt'),
+  options: const TfliteClassifierOptions(
+    topK: 5,
+    minConfidence: 0.40,
+  ),
+);
 ```
 
 ---
@@ -118,53 +157,43 @@ Future<FlutterTfliteImageClassificationEngine> createEngine() async {
 ### 3. Classify image
 
 ```dart
-Future<void> classifyImage(File imageFile) async {
-  final FlutterTfliteImageClassificationEngine engine =
-      await FlutterTfliteImageClassificationEngine.create(
-    model: TfliteModel.asset('assets/models/model.tflite'),
-    labels: TfliteLabels.asset('assets/models/labels.txt'),
-  );
+final ClassificationResult result = await engine.classifyFile(
+  File('/storage/emulated/0/Pictures/image.jpg'),
+);
 
-  final ClassificationResult result = await engine.classifyImage(
-    ImageInput.file(imageFile),
-  );
+print('Best Label: ${result.bestLabel}');
+print('Confidence: ${result.bestConfidencePercent}');
 
-  print('Best Label: ${result.bestLabel}');
-  print('Confidence: ${result.bestConfidencePercent}');
-
-  engine.close();
-}
+engine.close();
 ```
 
 ---
 
 ## 🧠 Normal Image Classification
 
-Use `classifyImage()` for single image classification.
+Use `classifyFile()`, `classifyPath()`, `classifyBytes()`, or `classifyImage()` for single image classification.
 
 ```dart
 Future<void> runNormalClassification(File imageFile) async {
-  final FlutterTfliteImageClassificationEngine engine =
-      await FlutterTfliteImageClassificationEngine.create(
-    model: TfliteModel.asset('assets/models/model.tflite'),
-    labels: TfliteLabels.asset('assets/models/labels.txt'),
+  final engine = await FlutterTfliteImageClassificationEngine.fromAssets(
+    modelAssetPath: 'assets/models/model.tflite',
+    labelsAssetPath: 'assets/models/labels.txt',
     options: const TfliteClassifierOptions(
       mode: ClassificationMode.normal,
       topK: 3,
       minConfidence: 0.40,
       threads: 4,
       normalizationType: NormalizationType.zeroToOne,
+      outputActivation: OutputActivation.none,
+      resizeStrategy: ResizeStrategy.stretch,
       channelOrder: ChannelOrder.rgb,
       interpolation: ResizeInterpolation.linear,
-      useSoftmax: false,
       unknownLabel: 'Unknown',
       runPreprocessInIsolate: true,
     ),
   );
 
-  final ClassificationResult result = await engine.classifyImage(
-    ImageInput.file(imageFile),
-  );
+  final ClassificationResult result = await engine.classifyFile(imageFile);
 
   if (result.isSuccess && !result.isUnknown) {
     print('Best: ${result.bestLabel}');
@@ -183,20 +212,31 @@ Future<void> runNormalClassification(File imageFile) async {
 
 ---
 
-## ⚡ Realtime Stream Classification
-
-This package does not open the camera directly.
-
-You can use any camera package in your own app and pass image input stream to this engine.
+## 🖼️ Classify from Different Image Sources
 
 ```dart
-Future<void> runRealtimeClassification(
+await engine.classifyFile(File('/storage/emulated/0/image.jpg'));
+
+await engine.classifyPath('/storage/emulated/0/image.jpg');
+
+await engine.classifyBytes(imageBytes);
+
+await engine.classifyImage(ImageInput.file(imageFile));
+```
+
+---
+
+## ⚡ Realtime Image Stream Classification
+
+This package does not open the camera directly. You can use any camera package or any custom stream and pass image/frame input to this engine.
+
+```dart
+Future<void> runRealtimeImageStream(
   Stream<ImageInput> imageStream,
 ) async {
-  final FlutterTfliteImageClassificationEngine engine =
-      await FlutterTfliteImageClassificationEngine.create(
-    model: TfliteModel.asset('assets/models/model.tflite'),
-    labels: TfliteLabels.asset('assets/models/labels.txt'),
+  final engine = await FlutterTfliteImageClassificationEngine.fromAssets(
+    modelAssetPath: 'assets/models/model.tflite',
+    labelsAssetPath: 'assets/models/labels.txt',
     options: const TfliteClassifierOptions(
       mode: ClassificationMode.realtimeStream,
       topK: 3,
@@ -215,11 +255,66 @@ Future<void> runRealtimeClassification(
 
     if (result.isSuccess && !result.isUnknown) {
       print('${result.bestLabel}: ${result.bestConfidencePercent}');
+      print('FPS: ${result.fps}');
+      print('Inference: ${result.inferenceTimeMs} ms');
     } else {
       print(result.error ?? result.message ?? 'Unknown result');
     }
   });
 }
+```
+
+---
+
+## 🎥 Realtime Camera Frame Classification
+
+For camera stream integration, convert your camera frame into `FrameInput`, then pass it to `classifyFrameStream()`.
+
+```dart
+Stream<ClassificationResult> runFrameStream(
+  FlutterTfliteImageClassificationEngine engine,
+  Stream<FrameInput> frameStream,
+) {
+  return engine.classifyFrameStream(frameStream);
+}
+```
+
+Example frame input:
+
+```dart
+final FrameInput frame = FrameInput.rgb(
+  bytes: rgbBytes,
+  width: width,
+  height: height,
+  rotation: 90,
+);
+```
+
+YUV420 input:
+
+```dart
+final FrameInput frame = FrameInput.yuv420(
+  width: width,
+  height: height,
+  rotation: 90,
+  planes: <FramePlane>[
+    FramePlane(
+      bytes: yPlaneBytes,
+      bytesPerRow: yBytesPerRow,
+      bytesPerPixel: 1,
+    ),
+    FramePlane(
+      bytes: uPlaneBytes,
+      bytesPerRow: uBytesPerRow,
+      bytesPerPixel: uBytesPerPixel,
+    ),
+    FramePlane(
+      bytes: vPlaneBytes,
+      bytesPerRow: vBytesPerRow,
+      bytesPerPixel: vBytesPerPixel,
+    ),
+  ],
+);
 ```
 
 ---
@@ -230,22 +325,17 @@ You can load your `.tflite` model in multiple ways:
 
 ```dart
 TfliteModel.asset('assets/models/model.tflite');
-```
-```dart
+
 TfliteModel.file(File('/storage/emulated/0/model.tflite'));
-```
-```dart
+
 TfliteModel.path('/storage/emulated/0/model.tflite');
-```
-```dart
+
 TfliteModel.bytes(modelBytes);
 ```
 
 ---
 
 ## 🏷️ Dynamic Label Sources
-
-You can load labels in multiple ways:
 
 ```dart
 TfliteLabels.asset('assets/models/labels.txt');
@@ -261,20 +351,6 @@ TfliteLabels.list(<String>['cat', 'dog', 'bird']);
 
 ---
 
-## 🖼️ Dynamic Image Sources
-
-You can classify image input in multiple ways:
-
-```dart
-ImageInput.file(File('/storage/emulated/0/image.jpg'));
-
-ImageInput.path('/storage/emulated/0/image.jpg');
-
-ImageInput.bytes(imageBytes);
-```
-
----
-
 ## ⚙️ Configuration Options
 
 ```dart
@@ -284,11 +360,15 @@ const TfliteClassifierOptions(
   minConfidence: 0.40,
   threads: 4,
   normalizationType: NormalizationType.zeroToOne,
+  outputActivation: OutputActivation.none,
+  resizeStrategy: ResizeStrategy.stretch,
   channelOrder: ChannelOrder.rgb,
   interpolation: ResizeInterpolation.linear,
-  useSoftmax: false,
+  inputLayout: InputTensorLayout.nhwc,
   unknownLabel: 'Unknown',
   runPreprocessInIsolate: true,
+  modelValidationMode: ModelValidationMode.warning,
+  errorHandlingMode: ErrorHandlingMode.returnResult,
   realtimeOptions: RealtimeClassifierOptions(
     frameIntervalMs: 300,
     skipBusyFrames: true,
@@ -300,24 +380,77 @@ const TfliteClassifierOptions(
 
 ---
 
+## 🎯 Preset Options
+
+Use presets for common model types.
+
+```dart
+TfliteClassifierOptions.mobileNet(
+  topK: 5,
+  minConfidence: 0.40,
+);
+```
+
+```dart
+TfliteClassifierOptions.efficientNetLite(
+  topK: 5,
+  minConfidence: 0.40,
+);
+```
+
+```dart
+TfliteClassifierOptions.custom(
+  topK: 3,
+  minConfidence: 0.50,
+  normalizationType: NormalizationType.minusOneToOne,
+);
+```
+
+---
+
 ## 🔢 Normalization Types
 
-### `NormalizationType.zeroToOne`
+| Type | Formula |
+|---|---|
+| `NormalizationType.zeroToOne` | `value = pixel / 255.0` |
+| `NormalizationType.minusOneToOne` | `value = (pixel - 127.5) / 127.5` |
+| `NormalizationType.none` | `value = raw pixel value 0..255` |
 
-```text
-value = pixel / 255.0
+---
+
+## 📈 Output Activation
+
+| Activation | Best For |
+|---|---|
+| `OutputActivation.none` | Model already returns probabilities |
+| `OutputActivation.softmax` | Single-label classifier with logits |
+| `OutputActivation.sigmoid` | Multi-label classifier with independent scores |
+
+Example:
+
+```dart
+const TfliteClassifierOptions(
+  outputActivation: OutputActivation.softmax,
+);
 ```
 
-### `NormalizationType.minusOneToOne`
+---
 
-```text
-value = (pixel - 127.5) / 127.5
-```
+## 🧩 Resize Strategy
 
-### `NormalizationType.none`
+| Strategy | Description |
+|---|---|
+| `ResizeStrategy.stretch` | Resize directly to model input size |
+| `ResizeStrategy.centerCrop` | Crop center area while preserving aspect ratio |
+| `ResizeStrategy.fitContain` | Fit image inside input size |
+| `ResizeStrategy.letterbox` | Preserve aspect ratio and add padding |
 
-```text
-value = raw pixel value 0..255
+Example:
+
+```dart
+const TfliteClassifierOptions(
+  resizeStrategy: ResizeStrategy.centerCrop,
+);
 ```
 
 ---
@@ -327,9 +460,7 @@ value = raw pixel value 0..255
 The engine returns a structured `ClassificationResult`.
 
 ```dart
-final ClassificationResult result = await engine.classifyImage(
-  ImageInput.file(imageFile),
-);
+final ClassificationResult result = await engine.classifyPath(imagePath);
 
 print(result.isSuccess);
 print(result.isUnknown);
@@ -342,6 +473,9 @@ print(result.rawScores);
 print(result.inferenceTimeMs);
 print(result.preprocessTimeMs);
 print(result.totalTimeMs);
+print(result.fps);
+print(result.processedFrameCount);
+print(result.skippedFrameCount);
 print(result.toJson());
 ```
 
@@ -352,26 +486,11 @@ print(result.toJson());
 Each prediction contains index, label, and confidence.
 
 ```dart
-class ExamplePrediction {
-  const ExamplePrediction({
-    required this.index,
-    required this.label,
-    required this.confidence,
-  });
-
-  final int index;
-  final String label;
-  final double confidence;
-}
-```
-
-Example:
-
-```dart
-void printPredictions(ClassificationResult result) {
-  for (final TflitePrediction prediction in result.predictions) {
-    print('${prediction.label}: ${prediction.confidencePercent}');
-  }
+for (final TflitePrediction prediction in result.predictions) {
+  print('${prediction.index}');
+  print('${prediction.label}');
+  print('${prediction.confidence}');
+  print('${prediction.confidencePercent}');
 }
 ```
 
@@ -408,30 +527,24 @@ class ClassificationService {
   FlutterTfliteImageClassificationEngine? _engine;
 
   Future<void> load() async {
-    _engine = await FlutterTfliteImageClassificationEngine.create(
-      model: TfliteModel.asset('assets/models/model.tflite'),
-      labels: TfliteLabels.asset('assets/models/labels.txt'),
-      options: const TfliteClassifierOptions(
-        mode: ClassificationMode.normal,
+    _engine = await FlutterTfliteImageClassificationEngine.fromAssets(
+      modelAssetPath: 'assets/models/model.tflite',
+      labelsAssetPath: 'assets/models/labels.txt',
+      options: TfliteClassifierOptions.mobileNet(
         topK: 3,
         minConfidence: 0.40,
-        threads: 4,
-        normalizationType: NormalizationType.zeroToOne,
-        runPreprocessInIsolate: true,
       ),
     );
   }
 
   Future<ClassificationResult> classify(File imageFile) async {
-    final FlutterTfliteImageClassificationEngine? engine = _engine;
+    final engine = _engine;
 
     if (engine == null) {
-      throw Exception('Classification engine is not loaded');
+      throw StateError('Classification engine is not loaded');
     }
 
-    return engine.classifyImage(
-      ImageInput.file(imageFile),
-    );
+    return engine.classifyFile(imageFile);
   }
 
   void dispose() {
@@ -446,12 +559,12 @@ class ClassificationService {
 
 For realtime image classification, follow these rules:
 
+- Load the model once and reuse the same engine
 - Do not process every camera frame
 - Use frame throttling
-- Use a processing lock
+- Use `skipBusyFrames: true`
 - Use low or medium camera resolution
 - Do not call classification inside `build()`
-- Load the model once and reuse the same engine
 - Stop image stream before disposing camera controller
 - Close the engine when the screen is disposed
 - Use isolate-based preprocessing for large images
@@ -487,23 +600,8 @@ The example app can show:
 - Camera preview integration
 - Classification result overlay
 - Top prediction display
+- Inference timing and FPS display
 
----
-
-## 📁 Package Structure
-
-```text
-flutter_tflite_image_classification_engine/
-├── lib/
-│   └── flutter_tflite_image_classification_engine.dart
-├── example/
-│   └── lib/
-│       └── main.dart
-├── pubspec.yaml
-├── README.md
-├── CHANGELOG.md
-└── LICENSE
-```
 
 ---
 
@@ -530,7 +628,7 @@ Image classification models return:
 label + confidence
 ```
 
-They do not return object position or bounding box.
+They do not return object position or bounding boxes.
 
 So this package cannot draw a real moving rectangle around objects like object detection models.
 
@@ -552,6 +650,7 @@ For moving object rectangles, use an object detection model such as:
 - Realtime category classification
 - Custom TFLite classifier integration
 - Lightweight AI feature integration in Flutter apps
+- Offline AI classification features
 
 ---
 
@@ -579,12 +678,14 @@ This keeps the package lightweight, clean, and flexible.
 - [x] Dynamic image source
 - [x] Structured classification result
 - [x] Isolate-based preprocessing
-- [ ] Object detection mode
-- [ ] Bounding box parser
-- [ ] YOLO output parser
-- [ ] SSD MobileNet output parser
-- [ ] Image segmentation mode
-- [ ] More example apps
+- [x] Easy asset/path shortcut constructors
+- [x] Output activation options
+- [x] Resize strategy options
+- [ ] More polished example apps
+- [ ] Camera helper example
+- [ ] Ready-made result widgets
+- [ ] Metadata-based model loading
+- [ ] More iOS optimization examples
 
 ---
 
@@ -626,6 +727,20 @@ flutter:
 
 ---
 
+### Labels and output size mismatch
+
+Make sure your `labels.txt` order and count match the model output.
+
+For strict validation:
+
+```dart
+const TfliteClassifierOptions(
+  modelValidationMode: ModelValidationMode.strict,
+);
+```
+
+---
+
 ### Wrong prediction result
 
 Try changing normalization type:
@@ -638,6 +753,12 @@ or:
 
 ```dart
 normalizationType: NormalizationType.minusOneToOne,
+```
+
+If your model returns logits, try:
+
+```dart
+outputActivation: OutputActivation.softmax,
 ```
 
 Also make sure your labels order matches your model output order.
@@ -668,14 +789,12 @@ Contributions are welcome.
 
 You can help by adding:
 
-- Object detection mode
-- YOLO parser
-- SSD parser
-- Image segmentation support
-- More examples
-- Better realtime frame support
-- iOS optimization
+- More example apps
+- Better camera frame examples
+- Ready-made UI widgets
+- iOS optimization examples
 - Documentation improvements
+- More model preset examples
 
 ---
 
@@ -687,6 +806,8 @@ See the `LICENSE` file for details.
 
 ## 👨‍💻 Author
 
-Created by **Nafim Ahmed**
+Created by **Nafim Ahmed.( https://github.com/NafimAhmed )**
 
-Flutter developer focused on AI vision, automation, ERP integrations, and real-time mobile applications.
+
+
+Flutter developer focused on AI vision, automation, ERP integrations, and realtime mobile applications.
