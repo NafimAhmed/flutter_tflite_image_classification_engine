@@ -693,7 +693,7 @@ The included model is a five-class **fruit demo** (watermelon, lemon, mango, pin
 6. Tap **Stop** to finish. Starting a new session resets counts. Reopening the camera invalidates calibration.
 7. Without a camera, use **Load frame** with a sequence of equally sized, identically oriented gallery frames. Load an empty reference first, start counting and load successive frames in chronological order.
 
-The industrial preview displays the processed image itself so the overlay uses the same image coordinates. Frames are throttled and downscaled to at most 480 pixels on the longest side to limit work; this trades resolution for responsiveness and is not a throughput guarantee. Objects below the confidence threshold are counted under UNKNOWN when a track crosses the line. A true product count must be compared against independently measured ground truth.
+The industrial preview displays the processed image itself so the overlay uses the same image coordinates. Frames are throttled and downscaled to at most 480 pixels on the longest side to limit work; this trades resolution for responsiveness and is not a throughput guarantee. Low-confidence observations vote for UNKNOWN; the track's accumulated confidence votes determine the crossing label. A true product count must be compared against independently measured ground truth.
 
 ### Embedding similarity walkthrough
 
@@ -1094,6 +1094,7 @@ flutter test
 cd example
 flutter pub get
 flutter analyze
+flutter test
 flutter run
 ```
 
