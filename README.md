@@ -129,7 +129,7 @@ Or add the published version manually:
 
 ```yaml
 dependencies:
-  flutter_tflite_image_classification_engine: ^0.0.4
+  flutter_tflite_image_classification_engine: ^0.0.5
 ```
 
 ### Experimental industrial vision development branch
@@ -138,7 +138,7 @@ To try the new utilities and examples before a published release:
 
 ```yaml
 dependencies:
-  flutter_tflite_image_classification_engine: 0.0.4
+  flutter_tflite_image_classification_engine: 0.0.5
 ```
 
 Then run `flutter pub get`. The Git reference moves as development continues; pin a reviewed commit SHA for reproducible builds.

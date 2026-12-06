@@ -1,4 +1,4 @@
-## Unreleased
+## 0.0.5
 
 - Add optional tensor-derived 8-bit quantization and top-two score margin rejection.
 - Add SSD-style postprocessed tensor decoding, class-aware NMS, ROI and optional Hungarian track assignment.
