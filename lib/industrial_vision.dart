@@ -261,6 +261,7 @@ class ImageQualityMetrics {
 /// In-memory reference index. Supply embeddings from the same model and
 /// preprocessing pipeline. Persist externally; thresholds need calibration.
 class EmbeddingIndex {
+  EmbeddingIndex();
   final _vectors=<String,List<List<double>>>{};
   int? _dimension;
   List<double> _normalize(List<double> v) {
@@ -278,6 +279,28 @@ class EmbeddingIndex {
     _dimension??=vector.length;
     (_vectors[label]??=[]).add(normalized);
   }
+  /// JSON-compatible snapshot. Store with the embedding model's identity.
+  Map<String, List<List<double>>> toJson() => {
+    for (final e in _vectors.entries)
+      e.key: e.value.map((v) => List<double>.of(v)).toList(),
+  };
+
+  /// Restore a snapshot, validating dimensions and vector values.
+  factory EmbeddingIndex.fromJson(Map<String, dynamic> json) {
+    final index = EmbeddingIndex();
+    for (final entry in json.entries) {
+      final vectors = entry.value;
+      if (vectors is! List) throw FormatException('Expected vector list');
+      for (final vector in vectors) {
+        if (vector is! List || vector.any((v) => v is! num)) {
+          throw FormatException('Expected numeric vector');
+        }
+        index.add(entry.key, vector.map((v) => (v as num).toDouble()).toList());
+      }
+    }
+    return index;
+  }
+
   void remove(String label) {
     _vectors.remove(label);
     if(_vectors.isEmpty) _dimension=null;
