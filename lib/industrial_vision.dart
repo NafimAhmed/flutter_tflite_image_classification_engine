@@ -4,6 +4,7 @@ library industrial_vision;
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:image/image.dart' as img;
+import 'vision_assignment.dart';
 
 /// Pixel coordinates in the original, upright frame. Right/bottom exclusive.
 class VisionBox {
@@ -120,6 +121,9 @@ Future<List<VisionObservation>> classifyBeltFrame(img.Image frame,
 enum CountingDirection { positive, negative, both }
 enum CountingAxis { x, y }
 
+/// Global assignment is opt-in; the legacy greedy matcher remains default.
+enum AssociationStrategy { greedy, optimal }
+
 class CrossingEvent {
   const CrossingEvent(this.trackId,this.label,this.direction);
   final int trackId;
@@ -147,6 +151,7 @@ class LineCrossingCounter {
     this.deadBand=3, this.maxDistance=80, this.maxMissed=3,
     this.minHits=2, this.minConfidence=0.8,
     this.classThresholds=const {}, this.unknownLabel='UNKNOWN',
+    this.associationStrategy = AssociationStrategy.greedy,
   }) {
     if (!line.isFinite || !deadBand.isFinite || deadBand<0 ||
         !maxDistance.isFinite || maxDistance<=0 || maxMissed<0 ||
@@ -160,6 +165,7 @@ class LineCrossingCounter {
   final int maxMissed,minHits;
   final CountingAxis axis;
   final CountingDirection direction;
+  final AssociationStrategy associationStrategy;
   final Map<String,double> classThresholds;
   final String unknownLabel;
   final _tracks=<int,_Track>{};
@@ -186,6 +192,22 @@ class LineCrossingCounter {
       }
     }
     candidates.sort((a,b)=>a.cost.compareTo(b.cost));
+    Iterable<({int id,int index,double cost})> matches = candidates;
+    if (associationStrategy == AssociationStrategy.optimal && _tracks.isNotEmpty) {
+      final ids = _tracks.keys.toList();
+      final rows = {for (var i=0; i<ids.length; i++) ids[i]:i};
+      final costs = List.generate(ids.length,
+        (_) => List<double?>.filled(observations.length, null));
+      for (final candidate in candidates) {
+        costs[rows[candidate.id]!][candidate.index] = candidate.cost;
+      }
+      final assignment = minimumCostAssignment(costs);
+      matches = [
+        for (var row=0; row<assignment.length; row++)
+          if (assignment[row] != null)
+            (id: ids[row], index: assignment[row]!, cost: costs[row][assignment[row]!]!),
+      ];
+    }
     final usedTracks=<int>{}, usedObs=<int>{};
     final events=<CrossingEvent>[];
     void observe(_Track t, VisionObservation o) {
@@ -213,7 +235,7 @@ class LineCrossingCounter {
       }
       t.side=side;
     }
-    for(final c in candidates) {
+    for(final c in matches) {
       if(usedTracks.contains(c.id)||usedObs.contains(c.index)) continue;
       usedTracks.add(c.id); usedObs.add(c.index);
       observe(_tracks[c.id]!,observations[c.index]);
