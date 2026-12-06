@@ -1,5 +1,3 @@
-
-
 # flutter_tflite_image_classification_engine
 
 <p align="center">
@@ -8,15 +6,61 @@
   <img src="https://img.shields.io/badge/Platform-Android%20%7C%20iOS-success?style=for-the-badge" alt="Platform" />
 </p>
 
-A lightweight, flexible, and UI-free Flutter engine for running **TensorFlow Lite image classification** with custom `.tflite` models and custom label files.
-
-`flutter_tflite_image_classification_engine` helps Flutter developers add on-device image classification to their apps without forcing any camera, gallery, picker, or UI dependency into the core package.
-
 <p align="center">
-  <strong>Classify from File, Path, Bytes, Image Stream, or Camera Frame Stream.</strong>
+  <a href="https://pub.dev/packages/flutter_tflite_image_classification_engine"><img src="https://img.shields.io/pub/v/flutter_tflite_image_classification_engine" alt="pub.dev version"/></a>
+  <a href="https://github.com/NafimAhmed/flutter_tflite_image_classification_engine"><img src="https://img.shields.io/github/stars/NafimAhmed/flutter_tflite_image_classification_engine?style=flat" alt="GitHub stars"/></a>
+  <img src="https://img.shields.io/badge/Inference-On--device-087F72" alt="On-device inference"/>
+  <img src="https://img.shields.io/badge/Industrial%20vision-Experimental-E09A26" alt="Experimental industrial vision"/>
 </p>
 
+**Bring custom TensorFlow Lite models to Flutter — without a cloud AI API, a mandatory camera plugin, or a UI framework inside the inference engine.**
+
+The core package supports offline image classification, camera-frame classification, custom labels, configurable image preprocessing and structured prediction results. The experimental GitHub development branch adds optional fixed-camera computer vision utilities, object tracking and line-crossing counting, image quality diagnostics, reference vector matching, and a local Python MobileNetV3 training toolkit.
+
+> **Release note:** The pub.dev package and the development branch are not the same. Published version 0.0.3 contains the classification engine. Industrial utilities, new example screens and Python tooling described here are development-branch features, not a verified pub.dev release.
+
+**Explore:** [Installation](#installation-channels) · [Architecture](#architecture) · [Example app](#example-app-guide) · [Industrial vision](#industrial-vision-guide) · [Training toolkit](#local-python-training-toolkit) · [Limitations](#limitations-and-validation)
+
 ---
+
+## At a glance
+
+| Capability | Core release | Development branch |
+|---|---|---|
+| Offline image classification, custom .tflite models | Yes | Yes |
+| Camera-frame and encoded image streams | Yes | Yes |
+| Top-K scores, normalization, activation and FPS | Yes | Yes |
+| Background-based bounding boxes and cropping | — | Experimental |
+| Tracking, directional line crossing and class totals | — | Experimental |
+| Brightness, contrast, sharpness diagnostics | — | Experimental |
+| Reference embedding vector similarity | — | Experimental; supplied vectors only |
+| Python classifier training and gated TFLite export | — | Experimental |
+| General learned detection / instance segmentation | — | Not included |
+
+## Architecture
+
+```text
+Images / camera frames / gallery files
+                |
+       Preprocessing (resize, RGB, normalization)
+                |
+       Custom TensorFlow Lite classifier
+                |
+       Labels, confidence, Top-K, timing
+
+Optional industrial pipeline (fixed camera):
+    Empty reference + current frame
+                |
+    Foreground components -> boxes -> cropped images
+                |
+    Classify each crop -> observations
+                |
+    Centroid / IoU tracking -> directional line crossing
+                |
+    Per-class counts, unknown count and crossing events
+```
+
+No paid AI inference API is required. The local Python trainer may need an initial download of ImageNet weights; inference with local assets does not need a network.
 
 ## 📱 Demo Preview
 
@@ -73,20 +117,43 @@ A lightweight, flexible, and UI-free Flutter engine for running **TensorFlow Lit
 
 ---
 
-## 📦 Installation
+## Installation channels
 
-Add this package to your `pubspec.yaml`:
+### Published classification package
+
+```bash
+flutter pub add flutter_tflite_image_classification_engine
+```
+
+Or add the published version manually:
 
 ```yaml
 dependencies:
   flutter_tflite_image_classification_engine: ^0.0.3
 ```
 
-Then run:
+### Experimental industrial vision development branch
 
-```bash
-flutter pub get
+To try the new utilities and examples before a published release:
+
+```yaml
+dependencies:
+  flutter_tflite_image_classification_engine:
+    git:
+      url: https://github.com/NafimAhmed/flutter_tflite_image_classification_engine.git
+      ref: feature/industrial-vision-toolkit
 ```
+
+Then run `flutter pub get`. The Git reference moves as development continues; pin a reviewed commit SHA for reproducible builds.
+
+The existing classification import is unchanged. The optional industrial utilities have a separate entry point:
+
+```dart
+import 'package:flutter_tflite_image_classification_engine/flutter_tflite_image_classification_engine.dart';
+import 'package:flutter_tflite_image_classification_engine/industrial_vision.dart';
+```
+
+The second import requires the development branch. The core dependencies remain Flutter, `tflite_flutter`, and `image`. Camera and image picker integrations belong to the example or consuming app.
 
 ---
 
@@ -582,26 +649,59 @@ const RealtimeClassifierOptions(
 
 ---
 
-## 🧪 Example App
+## Example app guide
 
-Run the example project:
+The development branch includes **AI Vision Lab**, a Material 3 example dashboard with model status, selectable preprocessing, and five practical tools.
+
+| Screen | What to try |
+|---|---|
+| Image classification | Capture a photo or choose an image; inspect Top-K labels, confidence and latency |
+| Realtime classification | Start/stop camera-frame classification; inspect frame-level predictions |
+| Industrial vision | Capture a fixed empty background, configure a counting line, detect and classify foreground crops, count crossings |
+| Image quality | Capture/select an image and inspect brightness, contrast and Laplacian variance |
+| Embedding similarity | Register supplied vectors, query cosine similarity, reject ambiguous matches and remove references |
+
+### Run the demo
 
 ```bash
+git clone https://github.com/NafimAhmed/flutter_tflite_image_classification_engine.git
+cd flutter_tflite_image_classification_engine
+git checkout feature/industrial-vision-toolkit
 cd example
-flutter clean
 flutter pub get
 flutter run
 ```
 
-The example app can show:
+The included model is a five-class **fruit demo** (watermelon, lemon, mango, pineapple, banana). It is not a trained factory-product detector. Grant camera/gallery permissions when prompted. Use the model configuration controls to match your classifier's required normalization and output activation.
 
-- Normal image classification
-- Realtime stream classification
-- Camera preview integration
-- Classification result overlay
-- Top prediction display
-- Inference timing and FPS display
+### Use your own trained classifier
 
+1. Train or obtain a compatible single-image TFLite classification model.
+2. Replace `example/assets/models/model.tflite` and `example/assets/models/labels.txt`.
+3. Keep labels in exactly the output-tensor class order; plain one-label-per-line files and numbered labels are accepted by the demo.
+4. Run the example. Select normalization and output activation that match training.
+5. For the Python toolkit export below, choose **Raw RGB (0–255)** and **No output activation**.
+6. Test ordinary classification first. Then calibrate Industrial vision with the same model.
+
+### Industrial vision walkthrough
+
+1. Mount the camera securely above a belt. Keep lighting, focus, orientation and camera position fixed.
+2. Open **Industrial vision** and choose **Open camera**.
+3. When the belt is empty, tap **Set empty reference**.
+4. Choose movement axis, direction, counting-line position, foreground difference and class confidence. Recapture the reference after changing the foreground threshold.
+5. Tap **Start new count**. Move separated objects across the yellow line; inspect their boxes, labels, last crossing event and per-class totals.
+6. Tap **Stop** to finish. Starting a new session resets counts. Reopening the camera invalidates calibration.
+7. Without a camera, use **Load frame** with a sequence of equally sized, identically oriented gallery frames. Load an empty reference first, start counting and load successive frames in chronological order.
+
+The industrial preview displays the processed image itself so the overlay uses the same image coordinates. Frames are throttled and downscaled to at most 480 pixels on the longest side to limit work; this trades resolution for responsiveness and is not a throughput guarantee. Objects below the confidence threshold are counted under UNKNOWN when a track crosses the line. A true product count must be compared against independently measured ground truth.
+
+### Embedding similarity walkthrough
+
+Open the screen, select **Load synthetic example**, and press **Find matching reference**. You can also enter your own comma-separated vectors and register labels. The tool compares existing embeddings; it does not extract vectors from images, train a model or persist references after exit.
+
+### Image quality walkthrough
+
+Take or select a photo. Compare brightness, contrast and sharpness metrics against known-good examples under the same capture conditions. The app intentionally does not assign arbitrary pass/fail thresholds.
 
 ---
 
@@ -618,7 +718,7 @@ The example app can show:
 
 ---
 
-## ⚠️ Important Note About Bounding Boxes
+## Bounding boxes: classification versus detection
 
 This package is for **image classification**.
 
@@ -630,7 +730,7 @@ label + confidence
 
 They do not return object position or bounding boxes.
 
-So this package cannot draw a real moving rectangle around objects like object detection models.
+The classification engine alone cannot return true object positions. The development branch can draw fixed-reference foreground bounding boxes using its optional industrial pipeline. A general learned detector is not included.
 
 For moving object rectangles, use an object detection model such as:
 
@@ -654,9 +754,9 @@ For moving object rectangles, use an object detection model such as:
 
 ---
 
-## 🚫 Not Included
+## What is intentionally outside the core package
 
-This package does not include:
+The published classification engine does not include:
 
 - Camera UI
 - Gallery picker
@@ -665,27 +765,23 @@ This package does not include:
 - Model training
 - Dataset annotation tools
 
-This keeps the package lightweight, clean, and flexible.
+This keeps the classification core lightweight, clean, and flexible. The development branch provides optional foreground detection and a local Python classifier training script, not a general learned detector or annotation suite.
 
 ---
 
-## 🗺️ Roadmap
+## Development roadmap
 
-- [x] Normal image classification
-- [x] Realtime stream classification
-- [x] Dynamic model source
-- [x] Dynamic label source
-- [x] Dynamic image source
-- [x] Structured classification result
-- [x] Isolate-based preprocessing
-- [x] Easy asset/path shortcut constructors
-- [x] Output activation options
-- [x] Resize strategy options
-- [ ] More polished example apps
-- [ ] Camera helper example
-- [ ] Ready-made result widgets
-- [ ] Metadata-based model loading
-- [ ] More iOS optimization examples
+| Area | Status |
+|---|---|
+| Core classification and realtime frame API | Existing |
+| Optional foreground detection, counting and quality metrics | Development implementation |
+| Industrial and diagnostics example screens | Development implementation |
+| Local Python two-phase classifier training | Development implementation |
+| Real-device validation, Android/iOS compatibility and CI | Required before release |
+| Metadata parsing, tensor-derived quantization and acceleration | Planned |
+| SSD / EfficientDet decoders, advanced tracking and segmentation | Planned |
+| Embedding extraction, durable vector storage, new-item registration | Planned |
+| Web and desktop runtime support | Planned |
 
 ---
 
@@ -813,7 +909,7 @@ Created by **Nafim Ahmed.( https://github.com/NafimAhmed )**
 Flutter developer focused on AI vision, automation, ERP integrations, and realtime mobile applications.
 
 
-## Experimental industrial vision toolkit (GitHub development branch)
+## Industrial vision guide
 
 The optional `industrial_vision.dart` entry point adds reference-background
 foreground proposals, cropping, centroid/IoU tracking, directional line crossing,
@@ -901,3 +997,104 @@ Hardware delegates, automatic metadata parsing, native instance segmentation,
 persistent embedding storage, additional platform backends and real-device
 validation remain future work. No new native runtime dependency is introduced
 by these utilities.
+
+## Additional industrial API examples
+
+### Image quality diagnostics
+
+```dart
+import 'package:image/image.dart' as img;
+import 'package:flutter_tflite_image_classification_engine/industrial_vision.dart';
+
+final decoded = img.decodeImage(imageBytes);
+if (decoded != null) {
+  final metrics = ImageQualityMetrics.measure(img.bakeOrientation(decoded));
+  print('Brightness: ${metrics.brightness}');
+  print('Contrast: ${metrics.contrast}');
+  print('Sharpness: ${metrics.sharpness}');
+}
+```
+
+### Similarity search with reference embeddings
+
+```dart
+final index = EmbeddingIndex();
+index.add('Item A', [1.0, 0.0, 0.0]);
+index.add('Item B', [0.0, 1.0, 0.0]);
+
+final match = index.match(
+  [0.95, 0.10, 0.0],
+  minSimilarity: 0.8,
+  minMargin: 0.05,
+);
+
+if (match != null) {
+  print('${match.label}: ${match.similarity}');
+}
+```
+
+The numeric vectors above are synthetic examples, not features extracted from real products. Use the same embedding model, dimension and preprocessing for reference and query vectors. Calibrate the similarity and margin thresholds on known and unknown samples.
+
+### Key industrial configuration
+
+| Parameter | Purpose |
+|---|---|
+| ReferenceBeltDetector.threshold | Minimum per-pixel channel difference (1–255) |
+| ReferenceBeltDetector.minArea | Minimum connected foreground component area in pixels |
+| ReferenceBeltDetector.padding | Extra pixels around a proposed box |
+| LineCrossingCounter.line | Line position in processed-frame pixels |
+| LineCrossingCounter.axis | X for horizontal movement; Y for vertical movement |
+| LineCrossingCounter.direction | Positive, negative, or both |
+| LineCrossingCounter.deadBand | Hysteresis region around the counting line |
+| LineCrossingCounter.maxDistance | Association distance in processed-frame pixels |
+| LineCrossingCounter.maxMissed | Frames tolerated before removing a track |
+| LineCrossingCounter.minHits | Minimum observed hits for a count |
+| LineCrossingCounter.minConfidence / classThresholds | Classification acceptance thresholds |
+| LineCrossingCounter.counts / total | Snapshot of class totals and total crossings |
+| LineCrossingCounter.reset() | Clear tracks, IDs and session counts |
+
+## Android build troubleshooting
+
+The development example currently uses Gradle 8.14.3, AGP 8.13.2 and Kotlin 2.3.20. Use a compatible JDK and installed Android SDK. The example contains compatibility workarounds for the older `tflite_flutter` Android library: matching Kotlin and Java bytecode targets, raising library compileSdk to at least 36, and disabling Kotlin incremental compilation to avoid Windows cross-drive cache errors. These are example-specific changes, not a promise that every consuming application builds unchanged.
+
+On Windows, run commands from the **example** directory rather than the package root:
+
+```powershell
+flutter doctor -v
+flutter doctor --android-licenses
+cd android
+.\gradlew.bat --stop
+cd ..
+flutter clean
+flutter pub get
+flutter run
+```
+
+If `JAVA_HOME` is invalid, inspect `flutter doctor -v` and point it to the actual installed JDK directory (not its bin folder). Do not copy a machine-specific absolute path into shared source files. Check that API 36 is installed if Gradle requests it. If a dependency fails, retain the full error log; a deprecation warning alone is not a build failure.
+
+## Limitations and validation
+
+- The bundled fruit classifier does not recognize arbitrary industrial products. Train and test on the intended classes.
+- Background subtraction assumes a fixed camera and stable empty reference. Shadows, moving backgrounds, touching items and low contrast can merge or generate false detections.
+- Line crossing and duplicate prevention work per tracked identity; occlusion, lost identities, skipped frames and multiple overlapping products can produce incorrect counts.
+- Confidence is a model score, not a guarantee of correctness. UNKNOWN detection is threshold-based unless you supply a separate calibrated recognition pipeline.
+- The current embedding index is in memory; it is not a persistent vector database or image-embedding extractor.
+- Hardware acceleration, learned detection/segmentation, automatic metadata parsing and additional runtime backends are not included in this development implementation.
+- Classification accuracy is not conveyor counting accuracy. Use held-out capture sessions for training evaluation and independent physical runs for count precision, recall, throughput and error rates.
+- No new real-device benchmark, successful full APK build, or production accuracy claim is made for these example changes.
+
+## Developer checks
+
+From the package root:
+
+```bash
+flutter pub get
+flutter analyze
+flutter test
+cd example
+flutter pub get
+flutter analyze
+flutter run
+```
+
+Regression tests cover reference foreground proposals, crops, crossing events, direction, confidence, embedding matching and image quality metrics. Device-specific camera formats, lifecycle behavior, classifier compatibility and industrial throughput still require integration tests.
