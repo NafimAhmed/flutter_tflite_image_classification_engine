@@ -63,9 +63,11 @@ class VerifiedModelStore {
       } finally {
         await handle.close();
       }
-      if (await target.exists()) return openVerified(expectedSha256);
+      if (await target.exists()) {
+        return await openVerified(expectedSha256);
+      }
       await temp.rename(target.path);
-      return openVerified(expectedSha256);
+      return await openVerified(expectedSha256);
     } finally {
       await staging.delete(recursive: true);
     }
