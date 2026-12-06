@@ -250,6 +250,7 @@ class _IndustrialVisionPageState extends State<IndustrialVisionPage>
       _counter = LineCrossingCounter(
         line: _lineFraction * (_axis == CountingAxis.x ? frame.width : frame.height),
         axis: _axis, direction: _direction, minConfidence: _confidence,
+        associationStrategy: AssociationStrategy.optimal,
         maxDistance: math.max(frame.width, frame.height) * .25,
       );
       _observations = [];
