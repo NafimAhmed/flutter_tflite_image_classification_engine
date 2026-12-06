@@ -50,7 +50,7 @@ class _IndustrialVisionPageState extends State<IndustrialVisionPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
+    if (state != AppLifecycleState.resumed && (_camera != null || _opening)) {
       unawaited(_closeCamera());
     }
   }
@@ -61,7 +61,11 @@ class _IndustrialVisionPageState extends State<IndustrialVisionPage>
       setState(() => _error = 'No camera available. Try the gallery workflow.');
       return;
     }
-    setState(() { _opening = true; _error = null; });
+    setState(() {
+      _opening = true; _error = null;
+      _detector = null; _counter = null; _frame = null;
+      _preview = null; _observations = []; _lastEvent = 'Capture an empty reference';
+    });
     final generation = ++_generation;
     CameraController? controller;
     try {
@@ -197,7 +201,7 @@ class _IndustrialVisionPageState extends State<IndustrialVisionPage>
         observations = await classifyBeltFrame(frame, detector, (crop) async {
           final result = await widget.engine.classifyBytes(crop);
           if (!result.isSuccess) throw StateError(result.error ?? 'Classification failed');
-          final confidence = result.bestConfidence ?? 0;
+          final confidence = result.bestConfidence ?? 0.0;
           return (label: result.isUnknown ? 'UNKNOWN' : result.bestLabel ?? 'UNKNOWN',
             confidence: confidence.clamp(0.0, 1.0).toDouble());
         });
@@ -323,13 +327,13 @@ class _IndustrialVisionPageState extends State<IndustrialVisionPage>
               Slider(value: _lineFraction, min: .15, max: .85, onChanged: locked ? null :
                 (v) => setState(() { _lineFraction = v; _counter = null; })),
               DropdownButtonFormField<CountingAxis>(
-                initialValue: _axis, decoration: const InputDecoration(labelText: 'Movement axis'),
+                value: _axis, decoration: const InputDecoration(labelText: 'Movement axis'),
                 items: const [
                   DropdownMenuItem(value: CountingAxis.x, child: Text('Horizontal')),
                   DropdownMenuItem(value: CountingAxis.y, child: Text('Vertical')),
                 ], onChanged: locked ? null : (v) => setState(() { _axis = v!; _counter = null; })),
               DropdownButtonFormField<CountingDirection>(
-                initialValue: _direction, decoration: const InputDecoration(labelText: 'Count direction'),
+                value: _direction, decoration: const InputDecoration(labelText: 'Count direction'),
                 items: const [
                   DropdownMenuItem(value: CountingDirection.positive, child: Text('Right / down')),
                   DropdownMenuItem(value: CountingDirection.negative, child: Text('Left / up')),
