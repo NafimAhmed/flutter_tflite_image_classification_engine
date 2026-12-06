@@ -64,6 +64,9 @@ class FlutterTfliteImageClassificationEngine {
 
       final inputTensor = interpreter.getInputTensor(0);
       final outputTensor = interpreter.getOutputTensor(0);
+      if (options.autoQuantization) {
+        options = _resolveQuantization(options, inputTensor, outputTensor);
+      }
 
       final inputInfo = ModelInputInfo.fromTensor(
         shape: inputTensor.shape,
@@ -159,6 +162,35 @@ class FlutterTfliteImageClassificationEngine {
     }
   }
 
+  // Native quantization metadata describes tensor encoding, not image normalization.
+  // Explicit settings always win; unsupported/missing metadata fails clearly.
+  static TfliteClassifierOptions _resolveQuantization(
+    TfliteClassifierOptions options, Tensor input, Tensor output,
+  ) {
+    ({double? scale, int? zeroPoint}) resolve(
+        Tensor tensor, double? scale, int? zeroPoint) {
+      final type = tensor.type.toString().toLowerCase();
+      final signed = type.contains('int8') && !type.contains('uint8');
+      if (!signed && !type.contains('uint8')) {
+        return (scale: scale, zeroPoint: zeroPoint);
+      }
+      if (scale == null || zeroPoint == null) {
+        final params = tensor.params;
+        scale ??= params.scale;
+        zeroPoint ??= params.zeroPoint;
+      }
+      if (!scale.isFinite || scale <= 0 ||
+          zeroPoint < (signed ? -128 : 0) || zeroPoint > (signed ? 127 : 255)) {
+        throw StateError('Invalid or unavailable 8-bit quantization parameters; supply explicit scale and zero point.');
+      }
+      return (scale: scale, zeroPoint: zeroPoint);
+    }
+    final i = resolve(input, options.inputScale, options.inputZeroPoint);
+    final o = resolve(output, options.outputScale, options.outputZeroPoint);
+    return options.copyWith(inputScale: i.scale, inputZeroPoint: i.zeroPoint,
+      outputScale: o.scale, outputZeroPoint: o.zeroPoint);
+  }
+
   static void _validateModel({
     required int labelsCount,
     required int outputSize,
@@ -181,6 +213,9 @@ class FlutterTfliteImageClassificationEngine {
 
 
   static void _validateOptions(TfliteClassifierOptions options) {
+    if (!options.minScoreMargin.isFinite || options.minScoreMargin < 0) {
+      throw ArgumentError.value(options.minScoreMargin, 'minScoreMargin');
+    }
     if (options.letterboxColor.length != 3) {
       throw ArgumentError.value(
         options.letterboxColor,
@@ -620,11 +655,17 @@ class FlutterTfliteImageClassificationEngine {
       _options.effectiveOutputActivation,
     );
 
+    if (rawScores.any((score) => !score.isFinite)) {
+      throw StateError('Model returned a non-finite score');
+    }
+    final ranked = List<double>.of(rawScores)..sort((a, b) => b.compareTo(a));
+    final marginRejected = _options.minScoreMargin > 0 && ranked.length >= 2 &&
+        ranked[0] - ranked[1] < _options.minScoreMargin;
     final predictions = _buildPredictions(rawScores);
     final bestPrediction = predictions.isEmpty ? null : predictions.first;
 
     final isUnknown = bestPrediction == null ||
-        bestPrediction.confidence < _options.minConfidence;
+        bestPrediction.confidence < _options.minConfidence || marginRejected;
 
     totalWatch.stop();
 
@@ -638,6 +679,8 @@ class FlutterTfliteImageClassificationEngine {
         'shape': outputShape,
         'type': outputTensor.type.toString(),
         'activation': _options.effectiveOutputActivation.name,
+        'scoreMargin': ranked.length >= 2 ? ranked[0] - ranked[1] : null,
+        'marginRejected': marginRejected,
       },
       inferenceTimeMs: inferenceWatch.elapsedMilliseconds,
       preprocessTimeMs: preprocessTimeMs,
@@ -1079,6 +1122,8 @@ class TfliteClassifierOptions {
     this.inputZeroPoint,
     this.outputScale,
     this.outputZeroPoint,
+    this.autoQuantization = false,
+    this.minScoreMargin = 0.0,
   })  : assert(topK > 0, 'topK must be greater than 0'),
         assert(minConfidence >= 0.0 && minConfidence <= 1.0,
         'minConfidence must be between 0.0 and 1.0'),
@@ -1139,6 +1184,14 @@ class TfliteClassifierOptions {
   /// If both values are provided, integer output is dequantized to real scores.
   final double? outputScale;
   final int? outputZeroPoint;
+
+  /// Opt-in tensor quantization discovery (native runtime support required).
+  /// Manual scale/zero point values take precedence.
+  final bool autoQuantization;
+
+  /// Optional rejection margin between the two highest output scores.
+  /// Use probability outputs and calibrate on independent data.
+  final double minScoreMargin;
 
   factory TfliteClassifierOptions.mobileNet({
     int topK = 3,
@@ -1208,6 +1261,8 @@ class TfliteClassifierOptions {
     int? inputZeroPoint,
     double? outputScale,
     int? outputZeroPoint,
+    bool? autoQuantization,
+    double? minScoreMargin,
   }) {
     return TfliteClassifierOptions(
       mode: mode ?? this.mode,
@@ -1237,6 +1292,8 @@ class TfliteClassifierOptions {
       inputZeroPoint: inputZeroPoint ?? this.inputZeroPoint,
       outputScale: outputScale ?? this.outputScale,
       outputZeroPoint: outputZeroPoint ?? this.outputZeroPoint,
+      autoQuantization: autoQuantization ?? this.autoQuantization,
+      minScoreMargin: minScoreMargin ?? this.minScoreMargin,
     );
   }
 }
