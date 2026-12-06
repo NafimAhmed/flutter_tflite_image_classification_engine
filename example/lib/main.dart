@@ -12,6 +12,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'industrial_vision_page.dart';
 import 'vision_tools_page.dart';
+import 'package:flutter_tflite_image_classification_engine/vision_benchmark.dart';
 
 List<CameraDescription> appCameras = [];
 
@@ -58,6 +59,7 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
   String? _error;
   NormalizationType _normalization = NormalizationType.zeroToOne;
   OutputActivation _activation = OutputActivation.none;
+  bool _autoQuantization = false;
 
   @override
   void initState() {
@@ -80,6 +82,7 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
           interpolation: ResizeInterpolation.linear,
           inputLayout: InputTensorLayout.nhwc,
           outputActivation: _activation,
+          autoQuantization: _autoQuantization,
           unknownLabel: 'Unknown',
           runPreprocessInIsolate: true,
           realtimeOptions: const RealtimeClassifierOptions(
@@ -156,6 +159,13 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
                 ],
                 onChanged: _isLoading ? null : (v) { if (v != null) _reload(normalization: v); },
               ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Automatic tensor quantization'),
+                subtitle: const Text('For compatible INT8 / UINT8 models'),
+                value: _autoQuantization,
+                onChanged: _isLoading ? null : (v) => _reload(autoQuantization: v),
+              ),
               DropdownButton<OutputActivation>(
                 isExpanded: true, value: _activation,
                 items: const [
@@ -187,6 +197,10 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
             subtitle: 'Brightness, contrast and sharpness diagnostics',
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
               builder: (_) => const ImageQualityPage()))),
+          _ModeTile(icon: Icons.speed, title: 'Model benchmark',
+            subtitle: 'Warm-up and end-to-end image latency',
+            onTap: engine == null ? null : () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => _BenchmarkPage(engine: engine)))),
           _ModeTile(icon: Icons.hub_outlined, title: 'Embedding similarity',
             subtitle: 'Register and compare supplied feature vectors',
             onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
@@ -198,7 +212,7 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
     );
   }
 
-  void _reload({NormalizationType? normalization, OutputActivation? activation}) {
+  void _reload({NormalizationType? normalization, OutputActivation? activation, bool? autoQuantization}) {
     _engine?.close();
     setState(() {
       _engine = null;
@@ -206,6 +220,7 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
       _error = null;
       _normalization = normalization ?? _normalization;
       _activation = activation ?? _activation;
+      _autoQuantization = autoQuantization ?? _autoQuantization;
     });
     _loadEngine();
   }
@@ -836,5 +851,53 @@ class ResultBox extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+
+class _BenchmarkPage extends StatefulWidget {
+  const _BenchmarkPage({required this.engine});
+  final FlutterTfliteImageClassificationEngine engine;
+  @override
+  State<_BenchmarkPage> createState() => _BenchmarkPageState();
+}
+
+class _BenchmarkPageState extends State<_BenchmarkPage> {
+  bool _busy = false;
+  VisionBenchmarkResult? _result;
+  String? _error;
+  Future<void> _run() async {
+    if (_busy) return;
+    setState(() { _busy = true; _result = null; _error = null; });
+    try {
+      final image = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (image == null || !mounted) return;
+      final result = await benchmarkClassifier(widget.engine, await image.readAsBytes());
+      if (mounted) setState(() => _result = result);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+  @override
+  Widget build(BuildContext context) {
+    final r = _result;
+    return PopScope(canPop: !_busy, child: Scaffold(
+      appBar: AppBar(title: const Text('Model benchmark')),
+      body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
+        const Text('Select a representative image. The same image is classified 3 warm-up times and 20 measured times. Results include preprocessing; not live camera FPS.'),
+        const SizedBox(height: 16),
+        FilledButton.icon(onPressed: _busy ? null : _run,
+          icon: const Icon(Icons.speed), label: const Text('Select image and benchmark')),
+        if (_busy) const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator()),
+        if (_error != null) Text(_error!),
+        if (r != null) ...[
+          for (final e in {'Mean':r.meanMs,'Median (p50)':r.p50Ms,'p95':r.p95Ms,'Minimum':r.minMs,'Maximum':r.maxMs}.entries)
+            Card(child: ListTile(title: Text(e.key), trailing: Text('${e.value.toStringAsFixed(2)} ms'))),
+          Text('Sequential images/s: ${r.sequentialImagesPerSecond?.toStringAsFixed(2) ?? "N/A"}'),
+        ],
+      ])),
+    ));
   }
 }
