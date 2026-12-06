@@ -10,6 +10,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_tflite_image_classification_engine/flutter_tflite_image_classification_engine.dart';
 import 'package:image_picker/image_picker.dart';
 
+import 'industrial_vision_page.dart';
+import 'vision_tools_page.dart';
+
 List<CameraDescription> appCameras = [];
 
 Future<void> main() async {
@@ -30,10 +33,10 @@ class TfliteClassifierExampleApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'TFLite Classification Engine Example',
+      title: 'AI Vision Lab',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorSchemeSeed: Colors.green,
+        colorSchemeSeed: const Color(0xff087f72),
         useMaterial3: true,
       ),
       home: const ClassifierHomePage(),
@@ -51,7 +54,6 @@ class ClassifierHomePage extends StatefulWidget {
 class _ClassifierHomePageState extends State<ClassifierHomePage> {
   FlutterTfliteImageClassificationEngine? _engine;
 
-  int _selectedIndex = 0;
   bool _isLoading = true;
   String? _error;
 
@@ -65,7 +67,7 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
     try {
       final engine = await FlutterTfliteImageClassificationEngine.create(
         model: TfliteModel.asset('assets/models/model.tflite'),
-        labels: TfliteLabels.asset('assets/models/labels.txt'),
+        labels: TfliteLabels.asset('assets/models/labels.txt', stripIndexPrefix: true),
         options: const TfliteClassifierOptions(
           mode: ClassificationMode.normal,
           topK: 3,
@@ -87,7 +89,7 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
         ),
       );
 
-      if (!mounted) return;
+      if (!mounted) { engine.close(); return; }
 
       setState(() {
         _engine = engine;
@@ -114,51 +116,83 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
     final engine = _engine;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('TFLite Classification Engine'),
-        centerTitle: true,
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-          ? Center(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            'Engine load failed:\n$_error',
-            textAlign: TextAlign.center,
-          ),
-        ),
-      )
-          : engine == null
-          ? const Center(child: Text('Engine not available'))
-          : IndexedStack(
-        index: _selectedIndex,
+      appBar: AppBar(title: const Text('AI Vision Lab')),
+      body: SafeArea(child: ListView(
+        padding: const EdgeInsets.all(16),
         children: [
-          NormalClassificationPage(engine: engine),
-          RealtimeClassificationPage(engine: engine),
+          Card(color: Theme.of(context).colorScheme.primaryContainer,
+            child: Padding(padding: const EdgeInsets.all(20), child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.memory, size: 38),
+                const SizedBox(height: 12),
+                Text('On-device AI', style: Theme.of(context).textTheme.headlineMedium),
+                const Text('Classification • Industrial vision • Image diagnostics'),
+                const SizedBox(height: 12),
+                Text(_isLoading ? 'Loading bundled model…' : engine == null
+                  ? 'Classifier unavailable' : 'Offline model ready • ${engine.labels.length} classes'),
+                if (_isLoading) const LinearProgressIndicator(),
+                if (_error != null) Text(_error!),
+                if (!_isLoading && engine == null)
+                  TextButton(onPressed: () {
+                    setState(() { _isLoading = true; _error = null; });
+                    _loadEngine();
+                  }, child: const Text('Retry model load')),
+              ],
+            ))),
+          const SizedBox(height: 16),
+          Text('Choose a mode', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          _ModeTile(icon: Icons.image_outlined, title: 'Image classification',
+            subtitle: 'Camera or gallery • Top predictions and confidence',
+            onTap: engine == null ? null : () => _open('Image classification',
+              NormalClassificationPage(engine: engine))),
+          _ModeTile(icon: Icons.videocam_outlined, title: 'Realtime classification',
+            subtitle: 'Camera stream • Frame-level classification',
+            onTap: engine == null ? null : () => _open('Realtime classification',
+              RealtimeClassificationPage(engine: engine))),
+          _ModeTile(icon: Icons.precision_manufacturing_outlined, title: 'Industrial vision',
+            subtitle: 'Fixed-background detection • Directional object counting',
+            onTap: engine == null ? null : () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => IndustrialVisionPage(
+                engine: engine, cameras: appCameras)))),
+          _ModeTile(icon: Icons.high_quality_outlined, title: 'Image quality',
+            subtitle: 'Brightness, contrast and sharpness diagnostics',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const ImageQualityPage()))),
+          _ModeTile(icon: Icons.hub_outlined, title: 'Embedding similarity',
+            subtitle: 'Register and compare supplied feature vectors',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const EmbeddingDemoPage()))),
+          const SizedBox(height: 12),
+          const Text('Demo classifier: fruit categories. Industrial recognition requires a custom trained model and calibrated capture conditions.'),
         ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() {
-            _selectedIndex = index;
-          });
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.image),
-            label: 'Normal',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.videocam),
-            label: 'Realtime',
-          ),
-        ],
-      ),
+      )),
     );
   }
+
+  void _open(String title, Widget page) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => Scaffold(appBar: AppBar(title: Text(title)), body: page),
+    ));
+  }
+}
+
+class _ModeTile extends StatelessWidget {
+  const _ModeTile({required this.icon, required this.title, required this.subtitle, required this.onTap});
+  final IconData icon;
+  final String title, subtitle;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => Card(child: ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    leading: CircleAvatar(child: Icon(icon)),
+    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+    subtitle: Text(subtitle),
+    trailing: const Icon(Icons.chevron_right),
+    enabled: onTap != null,
+    onTap: onTap,
+  ));
 }
 
 class NormalClassificationPage extends StatefulWidget {
@@ -191,7 +225,7 @@ class _NormalClassificationPageState extends State<NormalClassificationPage> {
         imageQuality: 90,
       );
 
-      if (pickedFile == null) return;
+      if (pickedFile == null || !mounted) return;
 
       final imageFile = File(pickedFile.path);
 
@@ -399,9 +433,14 @@ class _RealtimeClassificationPageState extends State<RealtimeClassificationPage>
         imageFormatGroup: imageFormatGroup,
       );
 
-      await controller.initialize();
+      try {
+        await controller.initialize();
+      } catch (_) {
+        await controller.dispose();
+        rethrow;
+      }
 
-      if (!mounted) return;
+      if (!mounted) { await controller.dispose(); return; }
 
       setState(() {
         _cameraController = controller;
@@ -450,7 +489,8 @@ class _RealtimeClassificationPageState extends State<RealtimeClassificationPage>
       _latestResult = null;
     });
 
-    await controller.startImageStream((CameraImage image) {
+    try {
+      await controller.startImageStream((CameraImage image) {
       final now = DateTime.now();
 
       if (now.difference(_lastFrameSentTime).inMilliseconds < 100) {
@@ -459,7 +499,7 @@ class _RealtimeClassificationPageState extends State<RealtimeClassificationPage>
 
       _lastFrameSentTime = now;
 
-      if (_frameController.isClosed) return;
+      if (!mounted || _frameController.isClosed) return;
 
       final frame = _cameraImageToFrameInput(
         image: image,
@@ -468,6 +508,9 @@ class _RealtimeClassificationPageState extends State<RealtimeClassificationPage>
 
       _frameController.add(frame);
     });
+    } catch (e) {
+      if (mounted) setState(() { _isStreaming = false; _error = e.toString(); });
+    }
   }
 
   Future<void> _stopStream() async {
@@ -476,7 +519,7 @@ class _RealtimeClassificationPageState extends State<RealtimeClassificationPage>
     if (controller == null) return;
     if (!_isStreaming) return;
 
-    await controller.stopImageStream();
+    if (controller.value.isStreamingImages) await controller.stopImageStream();
 
     if (!mounted) return;
 
@@ -517,7 +560,6 @@ class _RealtimeClassificationPageState extends State<RealtimeClassificationPage>
 
   @override
   void dispose() {
-    _stopStream();
     _resultSubscription?.cancel();
     _frameController.close();
     _cameraController?.dispose();
