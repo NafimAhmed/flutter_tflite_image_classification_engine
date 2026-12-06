@@ -150,7 +150,7 @@ import 'package:flutter_tflite_image_classification_engine/flutter_tflite_image_
 import 'package:flutter_tflite_image_classification_engine/industrial_vision.dart';
 ```
 
-The second import requires the development branch. The core dependencies remain Flutter, `tflite_flutter`, and `image`. Camera and image picker integrations belong to the example or consuming app.
+The second import requires the development branch. The core dependencies are Flutter, `tflite_flutter`, `image`, and `crypto` (SHA-256 model verification). Camera and image picker integrations belong to the example or consuming app.
 
 ---
 
@@ -648,7 +648,7 @@ const RealtimeClassifierOptions(
 
 ## Example app guide
 
-The development branch includes **AI Vision Lab**, a Material 3 example dashboard with model status, selectable preprocessing, and five practical tools.
+The development branch includes **AI Vision Lab**, a Material 3 example dashboard with model status, selectable preprocessing, and six practical tools.
 
 | Screen | What to try |
 |---|---|
@@ -657,6 +657,7 @@ The development branch includes **AI Vision Lab**, a Material 3 example dashboar
 | Industrial vision | Capture a fixed empty background, configure a counting line, detect and classify foreground crops, count crossings |
 | Image quality | Capture/select an image and inspect brightness, contrast and Laplacian variance |
 | Embedding similarity | Register supplied vectors, query cosine similarity, reject ambiguous matches and remove references |
+| Model benchmark | Warm up the classifier and measure mean, p50, p95, minimum and maximum encoded-image latency |
 
 ### Run the demo
 
@@ -694,7 +695,7 @@ The industrial preview displays the processed image itself so the overlay uses t
 
 ### Embedding similarity walkthrough
 
-Open the screen, select **Load synthetic example**, and press **Find matching reference**. You can also enter your own comma-separated vectors and register labels. The tool compares existing embeddings; it does not extract vectors from images, train a model or persist references after exit.
+Open the screen, select **Load synthetic example**, and press **Find matching reference**. You can also enter your own comma-separated vectors and register labels. This particular screen compares existing embeddings; it does not extract vectors from images, train a model or persist references after exit. The separate library API supports image embedding inference with a compatible feature model and local JSON snapshots.
 
 ### Image quality walkthrough
 
@@ -775,9 +776,12 @@ This keeps the classification core lightweight, clean, and flexible. The develop
 | Industrial and diagnostics example screens | Development implementation |
 | Local Python two-phase classifier training | Development implementation |
 | Real-device validation, Android/iOS compatibility and CI | Required before release |
-| Metadata parsing, tensor-derived quantization and acceleration | Planned |
-| SSD / EfficientDet decoders, advanced tracking and segmentation | Planned |
-| Embedding extraction, durable vector storage, new-item registration | Planned |
+| Opt-in 8-bit tensor quantization discovery and score margin | Development implementation |
+| Metadata parsing and hardware acceleration | Planned |
+| SSD-style postprocessed output decoder, NMS, ROI and global track association | Development implementation |
+| End-to-end SSD / EfficientDet runtime, Kalman tracking and segmentation | Planned |
+| Image embedding model adapter, reference registration and JSON snapshot storage | Development implementation; supply a compatible feature model |
+| Complete image-based registration UI and large-scale vector database | Planned |
 | Web and desktop runtime support | Planned |
 
 ---
@@ -950,7 +954,7 @@ proposals, and missed tracks can cause incorrect counts. The optional
 `VisionDetector` callback contract can accept observations from an external
 object detector; no SSD/EfficientDet tensor decoder or segmentation model is
 included yet. An embedding index accepts externally generated embeddings;
-it is not itself an embedding inference engine or persistent database.
+it is not itself an embedding inference engine or persistent database; use the optional embedding and storage modules.
 Use `ImageQualityMetrics.measure` for brightness, contrast and Laplacian
 variance; quality thresholds must be calibrated against real capture conditions.
 
@@ -986,13 +990,12 @@ gap, and a second TFLite test. These are prototype targets, not guarantees of
 generalization or production counting accuracy. Near duplicates, semantic
 label errors, and unsafe augmentations still need human review. Do not tune
 using the independent test set; collect a new holdout if it has been used
-for development. For the exported float32 model, use
+for development. For the exported float32 or float16-weight model (float32 input/output), use
 `NormalizationType.none` and `OutputActivation.none` (0–255 RGB input,
 embedded preprocessing and softmax).
 
 Hardware delegates, automatic metadata parsing, native instance segmentation,
-persistent embedding storage, additional platform backends and real-device
-validation remain future work. No new native runtime dependency is introduced
+additional platform backends and real-device validation remain future work. The optional embedding module now provides model-backed feature extraction and durable JSON snapshots. No new native runtime dependency is introduced
 by these utilities.
 
 ## Additional industrial API examples
@@ -1075,7 +1078,7 @@ If `JAVA_HOME` is invalid, inspect `flutter doctor -v` and point it to the actua
 - Background subtraction assumes a fixed camera and stable empty reference. Shadows, moving backgrounds, touching items and low contrast can merge or generate false detections.
 - Line crossing and duplicate prevention work per tracked identity; occlusion, lost identities, skipped frames and multiple overlapping products can produce incorrect counts.
 - Confidence is a model score, not a guarantee of correctness. UNKNOWN detection is threshold-based unless you supply a separate calibrated recognition pipeline.
-- The current embedding index is in memory; it is not a persistent vector database or image-embedding extractor.
+- The reference index is in memory during use; `EmbeddingSnapshot` can persist it to a local file. `TfliteImageEmbedder` requires a separately supplied compatible feature model. This is not a large-scale vector database.
 - Hardware acceleration, learned detection/segmentation, automatic metadata parsing and additional runtime backends are not included in this development implementation.
 - Classification accuracy is not conveyor counting accuracy. Use held-out capture sessions for training evaluation and independent physical runs for count precision, recall, throughput and error rates.
 - No new real-device benchmark, successful full APK build, or production accuracy claim is made for these example changes.
@@ -1096,3 +1099,152 @@ flutter run
 ```
 
 Regression tests cover reference foreground proposals, crops, crossing events, direction, confidence, embedding matching and image quality metrics. Device-specific camera formats, lifecycle behavior, classifier compatibility and industrial throughput still require integration tests.
+
+
+## Advanced development APIs
+
+These additions are opt-in. The existing classifier API and its default manual quantization behavior are unchanged. All paths below refer to the development branch; validate on your model and device before production use.
+
+### Automatic tensor quantization and ambiguity rejection
+
+```dart
+const options = TfliteClassifierOptions(
+  normalizationType: NormalizationType.none,
+  autoQuantization: true,
+  minConfidence: 0.80,
+  minScoreMargin: 0.12,
+);
+```
+
+For INT8/UINT8 models, `autoQuantization` requests the per-tensor scale and zero point from the native TensorFlow Lite tensor API. Explicit values override discovered values. If parameters are missing or invalid, loading fails rather than silently guessing. Native quantization access may be platform-dependent with the current TFLite dependency; supply manual parameters from the export report when needed. This does not infer preprocessing or normalization from model metadata. The margin rule compares the two largest scores even when topK is one; calibrate thresholds for the specific probability-producing model. It is not an OOD detector.
+
+### Postprocessed SSD outputs, NMS and region of interest
+
+```dart
+import 'package:flutter_tflite_image_classification_engine/vision_detection.dart';
+
+final detections = decodeSsdDetections(
+  boxes: [[0.1, 0.2, 0.5, 0.6]],
+  classes: [0],
+  scores: [0.94],
+  count: 1,
+  frameWidth: 640,
+  frameHeight: 480,
+  labels: ['Product A'],
+);
+final kept = nonMaximumSuppression(detections, iouThreshold: 0.5);
+```
+
+The decoder expects already-postprocessed normalized boxes in [ymin, xmin, ymax, xmax] order, class IDs and probability scores. It does not run a detection model or decode raw anchors; the caller must obtain tensors and undo model resize/padding transforms. NMS supports class-aware or class-agnostic matching. Wrap an existing `VisionDetector` with `regionOfInterest(detector, roi)` to run on a crop and restore full-frame coordinates.
+
+### Global track association and reporting
+
+```dart
+import 'package:flutter_tflite_image_classification_engine/industrial_vision.dart';
+import 'package:flutter_tflite_image_classification_engine/vision_reporting.dart';
+
+final session = MultiLineCountingSession({
+  'entry': LineCrossingCounter(
+    line: 100,
+    associationStrategy: AssociationStrategy.optimal,
+  ),
+  'exit': LineCrossingCounter(
+    line: 300,
+    associationStrategy: AssociationStrategy.optimal,
+  ),
+});
+// For each frame, supply the detected/classified observations in order.
+final events = session.update(observations);
+for (final event in events) {
+  print(event.toJson());
+}
+// Call session.finish() when the session is over.
+final json = session.encodeJson();
+final csv = session.toCsv();
+final rate = session.crossingsPerMinute('entry');
+```
+
+Optimal association uses the Hungarian algorithm with gated centroid/IoU and velocity-based costs. It is opt-in; greedy matching remains the default. It does not implement full SORT, Kalman filtering, ReID or ByteTrack. Each line owns its own track identities: line totals measure crossings, not unique products across lines. Use returned events for ERP callbacks or application-controlled persistence. The session keeps history in memory; export or rotate sessions for long production runs.
+
+### Model-backed image embeddings and local reference snapshots
+
+```dart
+import 'dart:io';
+import 'package:flutter_tflite_image_classification_engine/vision_embedding.dart';
+import 'package:flutter_tflite_image_classification_engine/vision_storage.dart';
+import 'package:flutter_tflite_image_classification_engine/industrial_vision.dart';
+
+final embedder = await TfliteImageEmbedder.create(
+  model: TfliteModel.asset('assets/models/feature_model.tflite'),
+  modelId: 'feature-model-v1-rgb-0to1',
+  options: const TfliteClassifierOptions(
+    normalizationType: NormalizationType.zeroToOne,
+  ),
+);
+final index = EmbeddingIndex();
+// imageBytes must be an encoded photo of the reference item.
+await embedder.register(index, 'Product A', imageBytes);
+await EmbeddingSnapshot.save(File(snapshotPath), index,
+  modelId: embedder.modelId);
+final restored = await EmbeddingSnapshot.load(File(snapshotPath),
+  modelId: embedder.modelId);
+final match = await embedder.recognize(restored, queryImageBytes);
+embedder.close();
+```
+
+Provide a separate compatible feature extraction model with a single [1, N] or [N] vector output. Use its required preprocessing; the existing fruit classifier is not an embedding model. Reference snapshots use an explicit model/preprocessing ID to reject incompatible data. New-product recognition depends on feature quality, independent references and calibrated thresholds. It is not retraining or a guarantee that unseen objects are recognized.
+
+### Verified model artifacts
+
+```dart
+import 'dart:io';
+import 'package:flutter_tflite_image_classification_engine/vision_storage.dart';
+
+final store = VerifiedModelStore(Directory(appPrivateModelDirectory));
+final modelFile = await store.download(
+  Uri.parse(modelHttpsUrl),
+  expectedSha256: trustedModelSha256,
+);
+// Validate compatibility before switching the active model.
+final model = TfliteModel.file(modelFile);
+// To roll back, open a previously validated digest:
+final previousFile = await store.openVerified(previousSha256);
+```
+
+The store accepts HTTPS only, disables redirects, enforces byte limits, checks the TFLite file identifier and verifies SHA-256. It keeps immutable digest-addressed artifacts. The application must obtain the expected hash from a trusted manifest, keep track of its active version and explicitly validate/switch/roll back models. A hash alone does not authenticate an untrusted manifest.
+
+### Benchmark and warm-up
+
+```dart
+import 'package:flutter_tflite_image_classification_engine/vision_benchmark.dart';
+
+final benchmark = await benchmarkClassifier(
+  engine, imageBytes, warmupIterations: 3, iterations: 20,
+);
+print(benchmark.toJson());
+```
+
+Stop live inference before benchmarking. The result reports actual sequential encoded-image latency, including preprocessing, and estimated sequential images per second. It is not camera FPS or a claim of hardware acceleration. The example dashboard exposes this as Model benchmark.
+
+### Enhanced training command
+
+```bash
+python -m pip install tensorflow numpy pillow scikit-learn matplotlib
+python tool/train_classifier.py --manifest dataset/manifest.csv --output runs/run02 --class-balance --export int8 --plots
+```
+
+Optional flags:
+
+| Flag | Purpose |
+|---|---|
+| `--min-sharpness 40` | Example threshold for resized grayscale Laplacian variance; calibrate before enabling |
+| `--class-balance` | Train-only inverse-frequency class weights |
+| `--export float32\|float16\|int8` | Candidate TFLite export type; defaults to float32 |
+| `--representative-count 200` | Maximum train-only calibration samples for INT8 |
+| `--plots` | Save PNG training/validation accuracy, loss and confusion matrix; requires matplotlib |
+
+The run writes a dataset fingerprint and configuration report, split manifest, checkpoints and evaluation JSON. INT8 input/output quantization is recorded in the report and used for the TFLite evaluation. The same accuracy gates still apply; conversion may fail for unsupported operators, and quantized export is not guaranteed to pass. Select Raw RGB (0–255) with no activation for these trained models; enable auto quantization or supply the report's manual parameters for INT8. No near-duplicate clustering, hyperparameter search, cross-validation or full resume pipeline is included yet.
+
+### Automated checks
+
+The development branch includes a GitHub Actions workflow for package and example analysis, Flutter tests and Python syntax compilation. It does not train TensorFlow models or run an Android/iOS device benchmark. Review the Actions result and perform real-device testing before merging or publishing.
