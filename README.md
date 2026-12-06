@@ -129,7 +129,7 @@ Or add the published version manually:
 
 ```yaml
 dependencies:
-  flutter_tflite_image_classification_engine: ^0.0.3
+  flutter_tflite_image_classification_engine: ^0.0.4
 ```
 
 ### Experimental industrial vision development branch
