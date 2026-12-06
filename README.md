@@ -962,7 +962,7 @@ variance; quality thresholds must be calibrated against real capture conditions.
 Use Python 3.11 in a compatible environment:
 ```bash
 python -m pip install tensorflow numpy pillow scikit-learn
-python tools/train_classifier.py --manifest dataset/manifest.csv --output runs/run01
+python tool/train_classifier.py --manifest dataset/manifest.csv --output runs/run01
 ```
 
 Example manifest (image paths relative to the manifest):
