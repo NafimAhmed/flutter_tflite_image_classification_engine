@@ -7,12 +7,19 @@ import 'package:image/image.dart' as img;
 import 'package:flutter_tflite_image_classification_engine/flutter_tflite_image_classification_engine.dart';
 import 'package:flutter_tflite_image_classification_engine/industrial_vision.dart';
 import 'package:flutter_tflite_image_classification_engine/vision_detection.dart';
+import 'package:flutter_tflite_image_classification_engine/vision_assignment.dart';
 import 'package:flutter_tflite_image_classification_engine/vision_reporting.dart';
 import 'package:flutter_tflite_image_classification_engine/vision_storage.dart';
 
 void main() {
   VisionObservation object(int x, {String label = 'A', double confidence = .9}) =>
     VisionObservation(VisionBox(x, 10, x+10, 20), label, confidence);
+
+  test('Optimal assignment maximizes valid matches before cost', () {
+    expect(minimumCostAssignment([[.1,.2],[.11,null]]),[1,0]);
+    expect(minimumCostAssignment([[null],[.5],[.1]]),[null,null,0]);
+    expect(minimumCostAssignment([[],[]]),[null,null]);
+  });
 
   test('NMS is class-aware, stable and confidence-filtered', () {
     final objects = [object(0), object(1, confidence: .8),
@@ -45,7 +52,7 @@ void main() {
   test('Independent lines count crossings and report elapsed rate', () {
     final start = DateTime.utc(2026,1,1);
     final session = MultiLineCountingSession({
-      'line 1': LineCrossingCounter(line: 20),
+      'line 1': LineCrossingCounter(line: 20, associationStrategy: AssociationStrategy.optimal),
       'line 2': LineCrossingCounter(line: 40),
     }, startedAt: start);
     session.update([object(0)], timestamp: start);
