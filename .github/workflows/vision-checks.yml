@@ -1,0 +1,33 @@
+name: Vision checks
+on:
+  push:
+    branches: [master, feature/industrial-vision-toolkit]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
+      - run: flutter pub get
+        working-directory: example
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        working-directory: example
+      - run: flutter test
+        working-directory: example
+  python-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m py_compile tool/train_classifier.py
