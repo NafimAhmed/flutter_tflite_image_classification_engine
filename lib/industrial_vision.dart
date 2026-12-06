@@ -1,5 +1,5 @@
 /// Optional UI-free tools for fixed-camera industrial vision.
-library industrial_vision;
+library;
 
 import 'dart:math' as math;
 import 'dart:typed_data';
