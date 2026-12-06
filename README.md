@@ -138,10 +138,7 @@ To try the new utilities and examples before a published release:
 
 ```yaml
 dependencies:
-  flutter_tflite_image_classification_engine:
-    git:
-      url: https://github.com/NafimAhmed/flutter_tflite_image_classification_engine.git
-      ref: feature/industrial-vision-toolkit
+  flutter_tflite_image_classification_engine: 0.0.4
 ```
 
 Then run `flutter pub get`. The Git reference moves as development continues; pin a reviewed commit SHA for reproducible builds.
