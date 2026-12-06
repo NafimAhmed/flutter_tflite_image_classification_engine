@@ -57,51 +57,56 @@ class FlutterTfliteImageClassificationEngine {
     final interpreterOptions = InterpreterOptions()..threads = options.threads;
 
     final interpreter = await _loadInterpreter(model, interpreterOptions);
-    interpreter.allocateTensors();
+    try {
+      interpreter.allocateTensors();
 
-    final loadedLabels = await labels.load();
+      final loadedLabels = await labels.load();
 
-    final inputTensor = interpreter.getInputTensor(0);
-    final outputTensor = interpreter.getOutputTensor(0);
+      final inputTensor = interpreter.getInputTensor(0);
+      final outputTensor = interpreter.getOutputTensor(0);
 
-    final inputInfo = ModelInputInfo.fromTensor(
-      shape: inputTensor.shape,
-      type: inputTensor.type.toString(),
-      layout: options.inputLayout,
-      overrideWidth: options.inputWidth,
-      overrideHeight: options.inputHeight,
-      overrideChannels: options.inputChannels,
-      scale: options.inputScale,
-      zeroPoint: options.inputZeroPoint,
-    );
+      final inputInfo = ModelInputInfo.fromTensor(
+        shape: inputTensor.shape,
+        type: inputTensor.type.toString(),
+        layout: options.inputLayout,
+        overrideWidth: options.inputWidth,
+        overrideHeight: options.inputHeight,
+        overrideChannels: options.inputChannels,
+        scale: options.inputScale,
+        zeroPoint: options.inputZeroPoint,
+      );
 
-    final outputSize = outputTensor.shape.fold<int>(
-      1,
-          (previousValue, element) => previousValue * element,
-    );
+      final outputSize = outputTensor.shape.fold<int>(
+        1,
+            (previousValue, element) => previousValue * element,
+      );
 
-    final outputInfo = ModelOutputInfo(
-      shape: List<int>.from(outputTensor.shape),
-      type: outputTensor.type.toString(),
-      outputSize: outputSize,
-      labelsCount: loadedLabels.length,
-      scale: options.outputScale,
-      zeroPoint: options.outputZeroPoint,
-    );
+      final outputInfo = ModelOutputInfo(
+        shape: List<int>.from(outputTensor.shape),
+        type: outputTensor.type.toString(),
+        outputSize: outputSize,
+        labelsCount: loadedLabels.length,
+        scale: options.outputScale,
+        zeroPoint: options.outputZeroPoint,
+      );
 
-    _validateModel(
-      labelsCount: loadedLabels.length,
-      outputSize: outputSize,
-      mode: options.modelValidationMode,
-    );
+      _validateModel(
+        labelsCount: loadedLabels.length,
+        outputSize: outputSize,
+        mode: options.modelValidationMode,
+      );
 
-    return FlutterTfliteImageClassificationEngine._(
-      interpreter: interpreter,
-      labels: loadedLabels,
-      options: options,
-      inputInfo: inputInfo,
-      outputInfo: outputInfo,
-    );
+      return FlutterTfliteImageClassificationEngine._(
+        interpreter: interpreter,
+        labels: loadedLabels,
+        options: options,
+        inputInfo: inputInfo,
+        outputInfo: outputInfo,
+      );
+    } catch (_) {
+      interpreter.close();
+      rethrow;
+    }
   }
 
   /// Beginner-friendly shortcut for loading model and labels from assets.
@@ -577,6 +582,7 @@ class FlutterTfliteImageClassificationEngine {
     required int preprocessTimeMs,
     required Stopwatch totalWatch,
   }) {
+    _ensureOpen();
     final outputTensor = _interpreter.getOutputTensor(0);
     final outputShape = outputTensor.shape;
     final outputTypeName = outputTensor.type.toString().toLowerCase();
