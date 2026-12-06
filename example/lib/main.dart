@@ -56,6 +56,8 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
 
   bool _isLoading = true;
   String? _error;
+  NormalizationType _normalization = NormalizationType.zeroToOne;
+  OutputActivation _activation = OutputActivation.none;
 
   @override
   void initState() {
@@ -68,19 +70,19 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
       final engine = await FlutterTfliteImageClassificationEngine.create(
         model: TfliteModel.asset('assets/models/model.tflite'),
         labels: TfliteLabels.asset('assets/models/labels.txt', stripIndexPrefix: true),
-        options: const TfliteClassifierOptions(
+        options: TfliteClassifierOptions(
           mode: ClassificationMode.normal,
           topK: 3,
           minConfidence: 0.40,
           threads: 4,
-          normalizationType: NormalizationType.zeroToOne,
+          normalizationType: _normalization,
           channelOrder: ChannelOrder.rgb,
           interpolation: ResizeInterpolation.linear,
           inputLayout: InputTensorLayout.nhwc,
-          useSoftmax: false,
+          outputActivation: _activation,
           unknownLabel: 'Unknown',
           runPreprocessInIsolate: true,
-          realtimeOptions: RealtimeClassifierOptions(
+          realtimeOptions: const RealtimeClassifierOptions(
             frameIntervalMs: 300,
             skipBusyFrames: true,
             emitSkippedFrames: false,
@@ -141,6 +143,31 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
               ],
             ))),
           const SizedBox(height: 16),
+          Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Model configuration', style: Theme.of(context).textTheme.titleMedium),
+              const Text('Match preprocessing and activation to your model. For the Python toolkit export, select raw RGB and no activation.'),
+              DropdownButton<NormalizationType>(
+                isExpanded: true, value: _normalization,
+                items: const [
+                  DropdownMenuItem(value: NormalizationType.zeroToOne, child: Text('RGB / 255 (0–1)')),
+                  DropdownMenuItem(value: NormalizationType.none, child: Text('Raw RGB (0–255)')),
+                  DropdownMenuItem(value: NormalizationType.minusOneToOne, child: Text('RGB normalized to −1…1')),
+                ],
+                onChanged: _isLoading ? null : (v) { if (v != null) _reload(normalization: v); },
+              ),
+              DropdownButton<OutputActivation>(
+                isExpanded: true, value: _activation,
+                items: const [
+                  DropdownMenuItem(value: OutputActivation.none, child: Text('No output activation')),
+                  DropdownMenuItem(value: OutputActivation.softmax, child: Text('Softmax (logits)')),
+                  DropdownMenuItem(value: OutputActivation.sigmoid, child: Text('Sigmoid (independent logits)')),
+                ],
+                onChanged: _isLoading ? null : (v) { if (v != null) _reload(activation: v); },
+              ),
+            ],
+          ))),
+          const SizedBox(height: 16),
           Text('Choose a mode', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           _ModeTile(icon: Icons.image_outlined, title: 'Image classification',
@@ -169,6 +196,18 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
         ],
       )),
     );
+  }
+
+  void _reload({NormalizationType? normalization, OutputActivation? activation}) {
+    _engine?.close();
+    setState(() {
+      _engine = null;
+      _isLoading = true;
+      _error = null;
+      _normalization = normalization ?? _normalization;
+      _activation = activation ?? _activation;
+    });
+    _loadEngine();
   }
 
   void _open(String title, Widget page) {
