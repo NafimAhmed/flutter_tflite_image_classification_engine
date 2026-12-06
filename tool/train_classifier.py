@@ -8,13 +8,13 @@ import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 from sklearn.model_selection import GroupShuffleSplit
 from sklearn.metrics import classification_report, confusion_matrix
 import tensorflow as tf
 
 
-def read_manifest(path):
+def read_manifest(path, min_sharpness=None):
     records, seen, skipped = [], {}, []
     with path.open(newline="", encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
@@ -26,7 +26,15 @@ def read_manifest(path):
                 with Image.open(p) as im:
                     im.verify()
                 with Image.open(p) as im:
-                    im.convert("RGB").load()
+                    rgb = ImageOps.exif_transpose(im).convert("RGB")
+                    rgb.load()
+                    if min_sharpness is not None:
+                        gray = np.asarray(rgb.convert("L").resize((128,128)), dtype=np.float32)
+                        lap = gray[:-2,1:-1] + gray[2:,1:-1] + gray[1:-1,:-2] + gray[1:-1,2:] - 4*gray[1:-1,1:-1]
+                        sharpness = float(lap.var())
+                        if sharpness < min_sharpness:
+                            skipped.append({"path": str(p), "reason": "below sharpness threshold", "sharpness": sharpness})
+                            continue
                 digest = hashlib.sha256(p.read_bytes()).hexdigest()
             except (OSError, ValueError) as exc:
                 skipped.append({"path": str(p), "reason": str(exc)})
@@ -67,20 +75,46 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--epochs", type=int, default=50, help="Maximum per phase")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--min-sharpness", type=float, default=None,
+                        help="Optional calibrated Laplacian variance threshold on 128x128 grayscale")
+    parser.add_argument("--class-balance", action="store_true", help="Inverse-frequency class weights on training only")
+    parser.add_argument("--export", choices=["float32","float16","int8"], default="float32")
+    parser.add_argument("--representative-count", type=int, default=200)
+    parser.add_argument("--plots", action="store_true", help="Requires matplotlib; write PNG learning curves and confusion matrix")
     args = parser.parse_args()
     if args.epochs < 1:
         parser.error("epochs must be positive")
+    if args.representative_count < 1 or (args.min_sharpness is not None and (not np.isfinite(args.min_sharpness) or args.min_sharpness < 0)):
+        parser.error("invalid representative count or sharpness threshold")
+    if args.plots:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
     out = args.output
     out.mkdir(parents=True, exist_ok=False)
     tf.keras.utils.set_random_seed(args.seed)
-    rows, skipped = read_manifest(args.manifest)
+    rows, skipped = read_manifest(args.manifest, args.min_sharpness)
     (out/"filtration.json").write_text(json.dumps(skipped,indent=2))
     classes = sorted({r[1] for r in rows})
+    if any(c in {"accuracy", "macro avg", "weighted avg", "micro avg", "samples avg"} for c in classes):
+        raise ValueError("Class name conflicts with classification report reserved keys")
     if len(classes)<2:
         raise ValueError("At least two classes required")
     pool, test = split(rows,.30,args.seed)
     train, val = split(pool,.20,args.seed+1)
     splits = {"train":train,"validation":val,"test":test}
+    class_counts = {c: sum(r[1] == c for r in train) for c in classes}
+    class_weight = ({i: len(train)/(len(classes)*class_counts[c]) for i,c in enumerate(classes)}
+                    if args.class_balance else None)
+    dataset_fingerprint = hashlib.sha256()
+    for p, label, group in sorted(rows):
+        digest = hashlib.sha256(Path(p).read_bytes()).hexdigest()
+        dataset_fingerprint.update(json.dumps([digest,label,group],ensure_ascii=False).encode("utf-8")+b"\n")
+    (out/"dataset.json").write_text(json.dumps({
+        "sha256": dataset_fingerprint.hexdigest(), "class_counts": class_counts,
+        "seed": args.seed, "class_weight": class_weight, "min_sharpness": args.min_sharpness,
+        "export": args.export, "tensorflow": tf.__version__,
+    }, indent=2), encoding="utf-8")
     with (out/"split.csv").open("w",newline="",encoding="utf-8") as f:
         writer=csv.writer(f)
         writer.writerow(["split","path","label","group"])
@@ -96,7 +130,7 @@ def main():
         def load(path, label):
             def read(p):
                 with Image.open(p.numpy().decode()) as im:
-                    return np.asarray(im.convert("RGB"),dtype=np.uint8)
+                    return np.asarray(ImageOps.exif_transpose(im).convert("RGB"),dtype=np.uint8)
             image = tf.py_function(read,[path],tf.uint8)
             image.set_shape([None,None,3])
             return tf.image.resize(image,(224,224)), label
@@ -125,12 +159,23 @@ def main():
             loss="sparse_categorical_crossentropy",metrics=["accuracy"])
         path=out/(name+".keras")
         history=model.fit(train_ds,validation_data=val_ds,epochs=args.epochs,
+            class_weight=class_weight,
             callbacks=[
                 tf.keras.callbacks.ModelCheckpoint(str(path),monitor="val_loss",save_best_only=True),
                 tf.keras.callbacks.ReduceLROnPlateau(monitor="val_loss",factor=.5,patience=3,min_lr=1e-6),
                 tf.keras.callbacks.EarlyStopping(monitor="val_loss",patience=10,restore_best_weights=True),
             ])
         (out/(name+"_history.json")).write_text(json.dumps(history.history,default=float))
+        if args.plots:
+            for metric in ("accuracy","loss"):
+                fig, ax = plt.subplots()
+                ax.plot(history.history[metric], label="train")
+                ax.plot(history.history["val_"+metric], label="validation")
+                ax.set(xlabel="Epoch", ylabel=metric, title=f"{name} {metric}")
+                ax.legend()
+                fig.tight_layout()
+                fig.savefig(out/(name+"_"+metric+".png"), dpi=150)
+                plt.close(fig)
         return path
 
     phase1=fit(.001,"phase1")
@@ -165,22 +210,76 @@ def main():
             "split_counts":{k:len(v) for k,v in splits.items()},
             "selected_phase":int(np.argmin(losses))+1,"keras_gate_passed":bool(passed),
             "exported":False}
+    if args.plots:
+        fig, ax = plt.subplots(figsize=(max(5,len(classes)),max(4,len(classes))))
+        matrix = np.asarray(result["confusion_matrix"])
+        ax.imshow(matrix, cmap="Blues")
+        ax.set(xticks=range(len(classes)), yticks=range(len(classes)),
+               xticklabels=classes, yticklabels=classes, xlabel="Predicted", ylabel="Actual")
+        plt.setp(ax.get_xticklabels(), rotation=45, ha="right")
+        for i,j in np.ndindex(matrix.shape):
+            ax.text(j,i,str(matrix[i,j]),ha="center",va="center")
+        fig.tight_layout()
+        fig.savefig(out/"confusion_matrix.png",dpi=150)
+        plt.close(fig)
     (out/"labels.txt").write_text("\n".join(classes)+"\n",encoding="utf-8")
     report_path=out/"report.json"
     report_path.write_text(json.dumps(result,indent=2))
     if passed:
         # Export candidate in memory; validate runtime metrics before writing.
-        blob=tf.lite.TFLiteConverter.from_keras_model(best).convert()
+        converter=tf.lite.TFLiteConverter.from_keras_model(best)
+        if args.export == "float16":
+            converter.optimizations=[tf.lite.Optimize.DEFAULT]
+            converter.target_spec.supported_types=[tf.float16]
+        elif args.export == "int8":
+            converter.optimizations=[tf.lite.Optimize.DEFAULT]
+            # Representative images from training ONLY; deterministic balanced sampling.
+            per_class = {c: iter([r for r in train if r[1] == c]) for c in classes}
+            selected=[]
+            while len(selected)<args.representative_count:
+                before=len(selected)
+                for c in classes:
+                    row=next(per_class[c],None)
+                    if row is not None:
+                        selected.append(row)
+                    if len(selected)>=args.representative_count:
+                        break
+                if len(selected)==before:
+                    break
+            def representative():
+                for images,_ in data(selected):
+                    for image in images.numpy():
+                        yield [image[None].astype(np.float32)]
+            converter.representative_dataset=representative
+            converter.target_spec.supported_ops=[tf.lite.OpsSet.TFLITE_BUILTINS_INT8]
+            converter.inference_input_type=tf.int8
+            converter.inference_output_type=tf.int8
+        blob=converter.convert()
         interpreter=tf.lite.Interpreter(model_content=blob)
         interpreter.allocate_tensors()
         inp=interpreter.get_input_details()[0]
         output=interpreter.get_output_details()[0]
         lite_pred=[]
+        result["export_type"]=args.export
+        result["model_bytes"]=len(blob)
+        result["input_quantization"]={"dtype":str(inp["dtype"]), "scale":float(inp["quantization"][0]), "zero_point":int(inp["quantization"][1])}
+        result["output_quantization"]={"dtype":str(output["dtype"]), "scale":float(output["quantization"][0]), "zero_point":int(output["quantization"][1])}
         for images,_ in test_ds:
             for image in images.numpy():
-                interpreter.set_tensor(inp["index"],image[None].astype(inp["dtype"]))
+                value=image[None]
+                if np.issubdtype(inp["dtype"],np.integer):
+                    scale, zero=inp["quantization"]
+                    if scale<=0: raise ValueError("Invalid input quantization scale")
+                    limits=np.iinfo(inp["dtype"])
+                    value=np.clip(np.rint(value/scale+zero),limits.min,limits.max)
+                interpreter.set_tensor(inp["index"],value.astype(inp["dtype"]))
                 interpreter.invoke()
-                lite_pred.append(int(np.argmax(interpreter.get_tensor(output["index"]))))
+                scores=interpreter.get_tensor(output["index"])
+                if np.issubdtype(output["dtype"],np.integer):
+                    scale,zero=output["quantization"]
+                    if scale<=0: raise ValueError("Invalid output quantization scale")
+                    scores=(scores.astype(np.float32)-zero)*scale
+                lite_pred.append(int(np.argmax(scores)))
         result["tflite_test"]=metrics(np.array(lite_pred))
         if acceptable(result["tflite_test"]):
             (out/"best_model.tflite").write_bytes(blob)
