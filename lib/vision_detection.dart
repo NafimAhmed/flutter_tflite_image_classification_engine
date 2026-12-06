@@ -28,7 +28,9 @@ List<VisionObservation> nonMaximumSuppression(
     final candidate = entry.$2;
     if (kept.any((o) =>
         (classAgnostic || o.label == candidate.label) &&
-        o.box.iou(candidate.box) > iouThreshold)) continue;
+        o.box.iou(candidate.box) > iouThreshold)) {
+      continue;
+    }
     kept.add(candidate);
     if (kept.length == maxDetections) break;
   }
