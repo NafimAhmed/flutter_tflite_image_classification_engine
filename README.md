@@ -811,3 +811,93 @@ Created by **Nafim Ahmed.( https://github.com/NafimAhmed )**
 
 
 Flutter developer focused on AI vision, automation, ERP integrations, and realtime mobile applications.
+
+
+## Experimental industrial vision toolkit (GitHub development branch)
+
+The optional `industrial_vision.dart` entry point adds reference-background
+foreground proposals, cropping, centroid/IoU tracking, directional line crossing,
+per-class counting and confidence thresholds, weighted temporal voting, image
+quality diagnostics, and an in-memory cosine-similarity reference index.
+The existing classification API is unchanged. No YOLO or paid API is required.
+
+```dart
+import 'package:image/image.dart' as img;
+import 'package:flutter_tflite_image_classification_engine/flutter_tflite_image_classification_engine.dart';
+import 'package:flutter_tflite_image_classification_engine/industrial_vision.dart';
+
+// Initialize engine with your own trained model before starting the camera.
+final detector = ReferenceBeltDetector(emptyBeltImage, minArea: 100);
+final counter = LineCrossingCounter(line: 320, minConfidence: 0.90);
+
+Future<void> processFrame(img.Image uprightFrame) async {
+  final objects = await classifyBeltFrame(uprightFrame, detector, (crop) async {
+    final result = await engine.classifyBytes(crop);
+    if (!result.isSuccess) {
+      throw StateError(result.error ?? 'Classification failed');
+    }
+    return (
+      label: result.isUnknown ? 'UNKNOWN' : result.bestLabel ?? 'UNKNOWN',
+      confidence: result.bestConfidence ?? 0.0,
+    );
+  });
+  for (final event in counter.update(objects)) {
+    print('${event.trackId}: ${event.label}');
+  }
+  print(counter.counts);
+}
+```
+
+Call frames sequentially in chronological order. The empty reference frame and
+live frames must have the same dimensions and orientation. Set the line and
+distance thresholds in frame pixels; calibrate for belt speed, frame rate,
+exposure and lighting. Do not count a foreground proposal as a valid product
+without verifying it. Touching objects may merge, shadows can cause false
+proposals, and missed tracks can cause incorrect counts. The optional
+`VisionDetector` callback contract can accept observations from an external
+object detector; no SSD/EfficientDet tensor decoder or segmentation model is
+included yet. An embedding index accepts externally generated embeddings;
+it is not itself an embedding inference engine or persistent database.
+Use `ImageQualityMetrics.measure` for brightness, contrast and Laplacian
+variance; quality thresholds must be calibrated against real capture conditions.
+
+### Local Python training toolkit
+
+Use Python 3.11 in a compatible environment:
+```bash
+python -m pip install tensorflow numpy pillow scikit-learn
+python tools/train_classifier.py --manifest dataset/manifest.csv --output runs/run01
+```
+
+Example manifest (image paths relative to the manifest):
+```csv
+path,label,group
+item_a/a001.jpg,item_a,session_01
+item_a/a002.jpg,item_a,session_02
+item_b/b001.jpg,item_b,session_01
+item_b/b002.jpg,item_b,session_02
+```
+The example shows the format only; collect many independent capture sessions
+for each class, with enough sessions for train, validation and test. Use the
+same group for related images (including adjacent video frames). The script
+removes exact file duplicates and unreadable images, rejects conflicting
+duplicate labels, searches group-disjoint splits targeting 70:30 development/test
+and takes 20% of the development set for validation. Exact ratios may differ
+because groups are kept intact. It trains MobileNetV3Small at 0.001 then
+fine-tunes at 0.00001, reducing LR on validation-loss plateaus, stopping early,
+and selecting the lowest-validation-loss checkpoint. A new output directory
+contains labels, checkpoints, split manifest, filtration log, histories and
+evaluation report. The TFLite export is gated by 95% validation/test accuracy,
+per-class precision/recall and macro F1, a maximum 3-point training/validation
+gap, and a second TFLite test. These are prototype targets, not guarantees of
+generalization or production counting accuracy. Near duplicates, semantic
+label errors, and unsafe augmentations still need human review. Do not tune
+using the independent test set; collect a new holdout if it has been used
+for development. For the exported float32 model, use
+`NormalizationType.none` and `OutputActivation.none` (0–255 RGB input,
+embedded preprocessing and softmax).
+
+Hardware delegates, automatic metadata parsing, native instance segmentation,
+persistent embedding storage, additional platform backends and real-device
+validation remain future work. No new native runtime dependency is introduced
+by these utilities.
