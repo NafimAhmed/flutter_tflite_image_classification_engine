@@ -68,7 +68,7 @@ class PdfAnalysisEngine {
     }
     if (bytes.length > maxFileBytes) throw const FormatException('PDF too large.');
     if (forceOcr && ocr == null) throw ArgumentError('forceOcr requires an OCR provider.');
-    pdf.pdfrxFlutterInitialize();
+    await pdf.pdfrxFlutterInitialize();
     final document = await pdf.PdfDocument.openData(bytes);
     try {
       if (document.pages.length > maxPages) {
@@ -76,7 +76,7 @@ class PdfAnalysisEngine {
       }
       final result = <PdfPageText>[];
       for (final page in document.pages) {
-        var text = forceOcr ? '' : (await page.loadText()).trim();
+        var text = forceOcr ? '' : ((await page.loadText())?.fullText.trim() ?? '');
         var source = text.isEmpty ? PdfTextSource.unavailable : PdfTextSource.embeddedText;
         if (text.isEmpty && ocr != null) {
           final scale = renderMaxDimension / math.max(page.width, page.height);

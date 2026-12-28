@@ -1,6 +1,6 @@
 # Offline AI data analysis (development)
 
-The original image-classification and industrial-vision entry points are unchanged.
+The original image-classification and industrial-vision entry points are unchanged; the TFLite runtime dependency is now 0.12.1 to avoid a conflict with the PDF engine's HTTP dependency. Native inference should be retested.
 This branch adds new library entry points and an example screen. It is not a
 published pub.dev release. Install the Git branch to try it:
 
@@ -22,7 +22,7 @@ import 'package:flutter_tflite_image_classification_engine/ai_engine.dart';
 
 ## Platforms and setup
 
-- Flutter 3.32+/Dart 3.8.1+. Android compile SDK >=35, minSdk >=21 (your
+- Flutter 3.41+/Dart 3.10+. Android compile SDK >=35, minSdk >=21 (your
   Flutter version and other plugins may impose higher minimums), Java 11+.
   iOS requires 15.5+, Xcode 15.3+, 64-bit and compatible CocoaPods/native SDK.
   Follow the [ML Kit plugin setup](https://pub.dev/packages/google_mlkit_text_recognition/versions/0.15.0).
@@ -33,7 +33,7 @@ import 'package:flutter_tflite_image_classification_engine/ai_engine.dart';
 - PDFium/pdfrx and the XLSX parser are local dependencies. Native binaries
   are resolved during build/dependency setup. No document data is sent to a
   cloud service by these modules. Review dependency licenses for redistribution.
-- Native OCR adds deployment/build requirements even for consumers that import
+- Native OCR and updated PDF dependencies add deployment/build requirements even for consumers that import
   only the original classifier. Existing Dart APIs are unchanged, not platform
   requirements. Keep the previous release if you cannot raise these minimums.
 - The unified package is intended for native Flutter, not web.

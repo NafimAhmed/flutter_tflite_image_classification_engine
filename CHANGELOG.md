@@ -5,7 +5,7 @@
 - Add local linear-trend and moving-average forecasting with rolling backtest MAE; optional custom float32 TFLite regression.
 - Add evidence-based document retrieval with optional in-process local text generator or loopback Ollama.
 - Add unified `ai_engine.dart` import, example document lab, usage documentation and tests.
-- Existing classification and industrial vision code is unchanged. Native OCR dependencies now require Android compile SDK 35 and iOS 15.5. This is a development release pending native validation.
+- Existing classification and industrial vision source code is unchanged. PDF compiler compatibility requires Flutter 3.41+, Dart 3.10+, and tflite_flutter 0.12.1. Native OCR dependencies now require Android compile SDK 35 and iOS 15.5. This is a development release pending native validation.
 
 ## 0.0.5
 
