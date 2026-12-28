@@ -1,3 +1,12 @@
+## 0.0.6-dev.1
+
+- Add independent Excel XLSX parsing and column statistics, including explicit missing-value handling.
+- Add on-device Latin OCR and PDF text extraction with opt-in scanned-page OCR.
+- Add local linear-trend and moving-average forecasting with rolling backtest MAE; optional custom float32 TFLite regression.
+- Add evidence-based document retrieval with optional in-process local text generator or loopback Ollama.
+- Add unified `ai_engine.dart` import, example document lab, usage documentation and tests.
+- Existing classification and industrial vision code is unchanged. Native OCR dependencies now require Android compile SDK 35 and iOS 15.5. This is a development release pending native validation.
+
 ## 0.0.5
 
 - Add optional tensor-derived 8-bit quantization and top-two score margin rejection.

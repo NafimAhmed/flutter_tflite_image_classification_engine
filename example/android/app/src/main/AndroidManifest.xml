@@ -1,8 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
-        android:label="example"
+        android:label="Offline AI Lab"
+        android:networkSecurityConfig="@xml/local_model_network"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
