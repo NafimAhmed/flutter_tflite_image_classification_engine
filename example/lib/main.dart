@@ -12,6 +12,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'industrial_vision_page.dart';
 import 'vision_tools_page.dart';
+import 'data_analysis_page.dart';
 import 'package:flutter_tflite_image_classification_engine/vision_benchmark.dart';
 
 List<CameraDescription> appCameras = [];
@@ -34,7 +35,7 @@ class TfliteClassifierExampleApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'AI Vision Lab',
+      title: 'Offline AI Lab',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorSchemeSeed: const Color(0xff087f72),
@@ -121,7 +122,7 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
     final engine = _engine;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('AI Vision Lab')),
+      appBar: AppBar(title: const Text('Offline AI Lab')),
       body: SafeArea(child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -132,7 +133,7 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
                 const Icon(Icons.memory, size: 38),
                 const SizedBox(height: 12),
                 Text('On-device AI', style: Theme.of(context).textTheme.headlineMedium),
-                const Text('Classification • Industrial vision • Image diagnostics'),
+                const Text('Vision • Documents • Data analysis'),
                 const SizedBox(height: 12),
                 Text(_isLoading ? 'Loading bundled model…' : engine == null
                   ? 'Classifier unavailable' : 'Offline model ready • ${engine.labels.length} classes'),
@@ -180,6 +181,10 @@ class _ClassifierHomePageState extends State<ClassifierHomePage> {
           const SizedBox(height: 16),
           Text('Choose a mode', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
+          _ModeTile(icon: Icons.analytics_outlined, title: 'Document & data analysis',
+            subtitle: 'Excel • PDF • OCR • Forecast • Local document Q&A',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const DataAnalysisPage()))),
           _ModeTile(icon: Icons.image_outlined, title: 'Image classification',
             subtitle: 'Camera or gallery • Top predictions and confidence',
             onTap: engine == null ? null : () => _open('Image classification',

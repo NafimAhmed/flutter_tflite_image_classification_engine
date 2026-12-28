@@ -1,19 +1,24 @@
 name: flutter_tflite_image_classification_engine
-description: "A lightweight Flutter package for running **TensorFlow Lite image classification** with custom `.tflite` models and label files."
-version: 0.0.5
+description: "Offline TensorFlow Lite image classification, OCR, Excel/PDF analysis, forecasts and local document Q&A."
+version: 0.0.6-dev.1
 homepage: https://github.com/NafimAhmed/flutter_tflite_image_classification_engine
 repository: https://github.com/NafimAhmed/flutter_tflite_image_classification_engine
 
 environment:
-  sdk: ^3.8.1
-  flutter: ">=1.17.0"
+  sdk: ^3.10.0
+  flutter: ">=3.41.0"
 
 dependencies:
   flutter:
     sdk: flutter
-  tflite_flutter: ^0.11.0
+  tflite_flutter: ^0.12.1
   image: ^4.5.4
   crypto: ^3.0.6
+  excel_community: 1.0.10
+  pdfrx: 2.4.8
+  # Pin the matching engine with the Dart compiler null-safety fix.
+  pdfrx_engine: 0.4.7
+  google_mlkit_text_recognition: 0.15.0
 
 dev_dependencies:
   flutter_test:

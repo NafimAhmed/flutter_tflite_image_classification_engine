@@ -1,5 +1,7 @@
 # flutter_tflite_image_classification_engine
 
+> **Offline AI expansion (0.0.6-dev.1, Git branch):** OCR, XLSX/PDF analysis, sales forecasting and local document Q&A are available for testing via the new unified entry point. See [Offline AI data analysis guide](docs/offline_ai_data_analysis.md) for setup, APIs, platform changes and limitations. Existing vision APIs remain unchanged. Not yet published to pub.dev.
+
 <p align="center">
   <img src="https://img.shields.io/badge/Flutter-AI%20Vision-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter AI Vision" />
   <img src="https://img.shields.io/badge/TensorFlow%20Lite-Image%20Classification-FF6F00?style=for-the-badge&logo=tensorflow&logoColor=white" alt="TensorFlow Lite" />
